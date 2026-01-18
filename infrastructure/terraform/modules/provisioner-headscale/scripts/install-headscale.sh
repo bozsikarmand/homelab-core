@@ -1,0 +1,216 @@
+#!/bin/bash
+#
+# Headscale Installation Script
+# Self-hosted Tailscale coordination server
+#
+set -euo pipefail
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m'
+
+LOG_FILE="/var/log/headscale-install.log"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+log_info() { echo -e "${BLUE}[INFO]${NC} $(date '+%H:%M:%S') $*"; }
+log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
+log_warn() { echo -e "${YELLOW}[WARN]${NC} $(date '+%H:%M:%S') $*"; }
+log_error() { echo -e "${RED}[ERROR]${NC} $(date '+%H:%M:%S') $*" >&2; }
+
+# Default values
+HEADSCALE_VERSION="0.23.0"
+SERVER_URL=""
+BASE_DOMAIN=""
+ENABLE_DERP=false
+
+# Parse arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --version) HEADSCALE_VERSION="$2"; shift 2 ;;
+        --server-url) SERVER_URL="$2"; shift 2 ;;
+        --base-domain) BASE_DOMAIN="$2"; shift 2 ;;
+        --enable-derp) ENABLE_DERP=true; shift ;;
+        *) log_error "Unknown option: $1"; exit 1 ;;
+    esac
+done
+
+if [[ -z "$SERVER_URL" ]]; then
+    log_error "Server URL is required (--server-url)"
+    exit 1
+fi
+
+if [[ -z "$BASE_DOMAIN" ]]; then
+    log_error "Base domain is required (--base-domain)"
+    exit 1
+fi
+
+log_info "Installing Headscale v$HEADSCALE_VERSION"
+log_info "  Server URL: $SERVER_URL"
+log_info "  Base domain: $BASE_DOMAIN"
+log_info "  DERP enabled: $ENABLE_DERP"
+
+# Download Headscale
+HEADSCALE_URL="https://github.com/juanfont/headscale/releases/download/v${HEADSCALE_VERSION}/headscale_${HEADSCALE_VERSION}_linux_amd64.rpm"
+
+log_info "Downloading Headscale..."
+cd /tmp
+wget --progress=bar:force -O headscale.rpm "$HEADSCALE_URL" || {
+    log_error "Failed to download Headscale"
+    exit 1
+}
+
+log_info "Installing Headscale..."
+dnf install -y ./headscale.rpm
+
+# Verify installation
+if ! command -v headscale &> /dev/null; then
+    log_error "Headscale installation failed"
+    exit 1
+fi
+
+log_info "Installed: headscale $(headscale version)"
+
+# Create directories
+mkdir -p /etc/headscale
+mkdir -p /var/lib/headscale
+
+# Generate Headscale configuration
+log_info "Creating Headscale configuration..."
+
+# Extract hostname from server URL
+SERVER_HOSTNAME=$(echo "$SERVER_URL" | sed -e 's|^https://||' -e 's|:.*||')
+
+cat > /etc/headscale/config.yaml << EOF
+# Headscale Configuration
+# Self-hosted Tailscale coordination server
+
+server_url: ${SERVER_URL}
+listen_addr: 0.0.0.0:8080
+metrics_listen_addr: 127.0.0.1:9090
+grpc_listen_addr: 0.0.0.0:50443
+grpc_allow_insecure: false
+
+# Database
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+
+# TLS - handled by reverse proxy (Traefik/Cloudflare)
+tls_cert_path: ""
+tls_key_path: ""
+
+# Noise protocol (required for modern Tailscale clients)
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+# IP Prefixes for the tailnet
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+
+# DERP Configuration
+derp:
+  server:
+    enabled: ${ENABLE_DERP}
+    region_id: 999
+    region_code: "homelab"
+    region_name: "Homelab"
+    stun_listen_addr: "0.0.0.0:3478"
+  urls: []
+  auto_update_enabled: true
+  update_frequency: 24h
+
+# DNS Configuration (MagicDNS)
+dns:
+  magic_dns: true
+  base_domain: ${BASE_DOMAIN}
+  nameservers:
+    global:
+      - 1.1.1.1
+      - 8.8.8.8
+  search_domains: []
+  extra_records: []
+
+# Disable legacy endpoints
+disable_check_updates: true
+
+# Unix socket for CLI
+unix_socket: /var/run/headscale/headscale.sock
+unix_socket_permission: "0770"
+
+# Logging
+log:
+  format: text
+  level: info
+
+# Policy / ACL
+policy:
+  mode: file
+  path: ""
+
+# Node updates
+ephemeral_node_inactivity_timeout: 30m
+
+# OIDC (disabled by default)
+oidc:
+  only_start_if_oidc_is_available: false
+  issuer: ""
+  client_id: ""
+  client_secret: ""
+  expiry: 180d
+  use_expiry_from_token: false
+  scope: ["openid", "profile", "email"]
+  extra_params: {}
+  allowed_domains: []
+  allowed_users: []
+  allowed_groups: []
+  strip_email_domain: true
+EOF
+
+# Set permissions
+chown -R headscale:headscale /etc/headscale
+chown -R headscale:headscale /var/lib/headscale
+chmod 600 /etc/headscale/config.yaml
+
+# Create socket directory
+mkdir -p /var/run/headscale
+chown headscale:headscale /var/run/headscale
+
+# SELinux adjustments
+if command -v semanage &> /dev/null; then
+    log_info "Configuring SELinux..."
+    semanage port -a -t http_port_t -p tcp 8080 2>/dev/null || true
+    semanage port -a -t http_port_t -p tcp 50443 2>/dev/null || true
+fi
+
+# Enable and start Headscale
+log_info "Starting Headscale..."
+systemctl daemon-reload
+systemctl enable headscale
+systemctl start headscale
+
+# Wait for startup
+sleep 5
+
+if systemctl is-active --quiet headscale; then
+    log_success "Headscale is running"
+else
+    log_error "Headscale failed to start"
+    journalctl -u headscale -n 50
+    exit 1
+fi
+
+# Clean up
+rm -f /tmp/headscale.rpm
+
+log_success "Headscale v$HEADSCALE_VERSION installation complete!"
+echo ""
+echo "Next steps:"
+echo "  1. Create a user: headscale users create USERNAME"
+echo "  2. Generate auth key: headscale preauthkeys create --user USERNAME"
+echo "  3. Connect clients using: tailscale up --login-server $SERVER_URL --authkey <key>"
+echo ""

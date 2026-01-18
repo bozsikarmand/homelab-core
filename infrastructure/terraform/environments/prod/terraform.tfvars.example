@@ -1,0 +1,107 @@
+# =============================================================================
+# Proxmox Configuration
+# =============================================================================
+
+proxmox_endpoint  = "https://proxmox.example.com:8006"
+proxmox_api_token = "terraform@pve!terraform=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+proxmox_insecure  = false
+proxmox_node      = "pve"
+proxmox_ssh_user  = "root"
+
+# =============================================================================
+# SSH Configuration
+# =============================================================================
+
+ssh_private_key_path = "~/.ssh/id_rsa"
+ssh_public_key_path  = "~/.ssh/id_rsa.pub"
+ssh_jump_host        = "root@192.168.1.100"  # Proxmox IP
+deploy_user          = "deploy"
+
+# =============================================================================
+# Network Configuration
+# =============================================================================
+
+network_bridge = "vmbr1"
+gateway        = "192.168.100.1"
+dns_servers    = ["1.1.1.1", "8.8.8.8"]
+
+# =============================================================================
+# Storage Configuration
+# =============================================================================
+
+storage_pool          = "local-lvm"
+cloud_init_datastore  = "local"
+cloud_image_datastore = "local"
+
+# =============================================================================
+# OS Configuration
+# =============================================================================
+
+os_type    = "almalinux"
+os_version = "10"
+
+# =============================================================================
+# Proxy VM Configuration
+# =============================================================================
+
+proxy_vm_id      = 110
+proxy_ip_address = "192.168.100.10/24"
+proxy_cpu_cores  = 1
+proxy_memory_mb  = 1024
+proxy_disk_size  = "20G"
+proxy_domain     = "armands.dev"
+
+# Backend hosts for /etc/hosts (used by Traefik to reach services)
+proxy_backend_hosts = {
+  "apex-web"       = "192.168.100.20"
+  "minecraft"      = "192.168.100.40"
+  "homelab-headscale" = "192.168.100.11"
+}
+
+# Traefik dynamic routing configs (added by other projects)
+# proxy_routing_configs = {
+#   "apex" = <<-EOT
+#     http:
+#       routers:
+#         apex:
+#           rule: "Host(`apex.armands.dev`)"
+#           service: apex-web
+#           ...
+#   EOT
+# }
+
+# =============================================================================
+# Traefik Configuration
+# =============================================================================
+
+traefik_version = "3.2.3"
+
+# =============================================================================
+# Cloudflare Configuration
+# =============================================================================
+
+cloudflare_tunnel_token = "eyJhIjoixx..."
+cloudflare_origin_cert  = ""  # Optional: PEM content for Full strict SSL
+cloudflare_origin_key   = ""  # Optional: Private key PEM content
+warp_access_enabled     = true
+
+# =============================================================================
+# Headscale VM Configuration
+# =============================================================================
+
+headscale_vm_id      = 111
+headscale_ip_address = "192.168.100.11/24"
+headscale_cpu_cores  = 1
+headscale_memory_mb  = 1024
+headscale_disk_size  = "20G"
+
+# =============================================================================
+# Headscale Configuration
+# =============================================================================
+
+headscale_version     = "0.23.0"
+headscale_server_url  = "https://headscale.armands.dev"
+headscale_base_domain = "ts.armands.dev"
+headscale_derp_enabled = true
+headscale_ui_enabled   = true
+headscale_initial_users = ["armand", "girlfriend"]

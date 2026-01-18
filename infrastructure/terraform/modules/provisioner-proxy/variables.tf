@@ -1,0 +1,102 @@
+variable "ssh_host" {
+  description = "SSH host to connect to"
+  type        = string
+}
+
+variable "ssh_user" {
+  description = "SSH username"
+  type        = string
+  default     = "deploy"
+}
+
+variable "ssh_private_key_path" {
+  description = "Path to SSH private key"
+  type        = string
+}
+
+variable "ssh_port" {
+  description = "SSH port"
+  type        = number
+  default     = 22
+}
+
+# Traefik configuration
+variable "traefik_version" {
+  description = "Traefik version"
+  type        = string
+  default     = "3.2.3"
+}
+
+variable "traefik_config_dir" {
+  description = "Traefik configuration directory"
+  type        = string
+  default     = "/etc/traefik"
+}
+
+# Dynamic routing configurations
+variable "routing_configs" {
+  description = "Map of filename (without .yml) to YAML content for Traefik dynamic configs"
+  type        = map(string)
+  default     = {}
+}
+
+# Domain and SSL
+variable "domain" {
+  description = "Primary domain name for the server"
+  type        = string
+  default     = ""
+}
+
+# Cloudflare Tunnel (mandatory for this architecture)
+variable "cloudflare_tunnel_enabled" {
+  description = "Enable Cloudflare Tunnel (mandatory - no external ports)"
+  type        = bool
+  default     = true
+}
+
+variable "cloudflare_tunnel_token" {
+  description = "Cloudflare Tunnel token"
+  type        = string
+  sensitive   = true
+}
+
+# Cloudflare Origin Certificate for Full (strict) SSL
+variable "cloudflare_origin_cert" {
+  description = "Cloudflare Origin Certificate (PEM format) for Full strict SSL"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "cloudflare_origin_key" {
+  description = "Cloudflare Origin Certificate private key (PEM format)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+# SSH Bastion/Jump host configuration
+variable "bastion_host" {
+  description = "SSH bastion/jump host for accessing VMs on private networks"
+  type        = string
+  default     = null
+}
+
+variable "bastion_user" {
+  description = "SSH user for bastion host"
+  type        = string
+  default     = "terraform"
+}
+
+variable "bastion_private_key_path" {
+  description = "Path to SSH private key for bastion host (defaults to ssh_private_key_path)"
+  type        = string
+  default     = null
+}
+
+# WARP access configuration
+variable "warp_access_enabled" {
+  description = "Enable direct HTTPS access via Cloudflare WARP (binds to all interfaces instead of localhost only)"
+  type        = bool
+  default     = false
+}

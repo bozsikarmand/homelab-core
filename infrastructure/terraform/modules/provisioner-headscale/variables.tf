@@ -1,0 +1,84 @@
+variable "ssh_host" {
+  description = "SSH host to connect to"
+  type        = string
+}
+
+variable "ssh_user" {
+  description = "SSH username"
+  type        = string
+  default     = "deploy"
+}
+
+variable "ssh_private_key_path" {
+  description = "Path to SSH private key"
+  type        = string
+}
+
+variable "ssh_port" {
+  description = "SSH port"
+  type        = number
+  default     = 22
+}
+
+# Headscale configuration
+variable "headscale_version" {
+  description = "Headscale version"
+  type        = string
+  default     = "0.23.0"
+}
+
+variable "server_url" {
+  description = "Public URL for Headscale server (e.g., https://headscale.example.com)"
+  type        = string
+}
+
+variable "base_domain" {
+  description = "Base domain for MagicDNS (e.g., ts.example.com)"
+  type        = string
+}
+
+# DERP server
+variable "derp_enabled" {
+  description = "Enable embedded DERP server for relaying"
+  type        = bool
+  default     = true
+}
+
+# Web UI
+variable "ui_enabled" {
+  description = "Enable Headscale UI"
+  type        = bool
+  default     = true
+}
+
+variable "ui_version" {
+  description = "Headscale UI version"
+  type        = string
+  default     = "2024.01.13"
+}
+
+# Initial users
+variable "initial_users" {
+  description = "List of initial user names to create"
+  type        = list(string)
+  default     = []
+}
+
+# SSH Bastion/Jump host configuration
+variable "bastion_host" {
+  description = "SSH bastion/jump host for accessing VMs on private networks"
+  type        = string
+  default     = null
+}
+
+variable "bastion_user" {
+  description = "SSH user for bastion host"
+  type        = string
+  default     = "terraform"
+}
+
+variable "bastion_private_key_path" {
+  description = "Path to SSH private key for bastion host"
+  type        = string
+  default     = null
+}
