@@ -1,0 +1,423 @@
+#!/bin/bash
+set -euo pipefail
+
+# Parse arguments
+KV_PATH="secret"
+APPROLE_NAME="provisioner"
+POLICIES="default"
+ADMIN_PASSWORD=""
+ADMIN_PASSWORD_B64=""
+ALLOWED_IPS=""
+OPENBAO_HOST=""
+ENABLE_TLS="true"
+
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --kv-path) KV_PATH="$2"; shift 2 ;;
+    --approle-name) APPROLE_NAME="$2"; shift 2 ;;
+    --policies) POLICIES="$2"; shift 2 ;;
+    --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
+    --admin-password-b64) ADMIN_PASSWORD_B64="$2"; shift 2 ;;
+    --allowed-ips) ALLOWED_IPS="$2"; shift 2 ;;
+    --openbao-host) OPENBAO_HOST="$2"; shift 2 ;;
+    --enable-tls) ENABLE_TLS="$2"; shift 2 ;;
+    *) echo "Unknown option: $1"; exit 1 ;;
+  esac
+done
+
+# Decode base64 password if provided
+if [[ -n "$ADMIN_PASSWORD_B64" ]]; then
+  ADMIN_PASSWORD=$(echo "$ADMIN_PASSWORD_B64" | base64 -d)
+fi
+
+# Get host IP if not specified
+if [[ -z "$OPENBAO_HOST" ]]; then
+  OPENBAO_HOST=$(hostname -I | awk '{print $1}')
+fi
+
+export BAO_ADDR="http://127.0.0.1:8200"
+
+# Wait for OpenBao to be ready
+echo "Waiting for OpenBao to be ready..."
+for i in {1..30}; do
+  if curl -s --max-time 2 "${BAO_ADDR}/v1/sys/health" >/dev/null 2>&1; then
+    echo "OpenBao is ready!"
+    break
+  fi
+  if [[ $i -eq 30 ]]; then
+    echo "ERROR: OpenBao not responding after 30 attempts"
+    exit 1
+  fi
+  echo "Attempt $i/30 - waiting..."
+  sleep 2
+done
+
+echo "Configuring OpenBao..."
+
+# Use a separate credentials directory (not mounted into container, avoids SELinux issues)
+CREDS_DIR="$HOME/.openbao"
+mkdir -p "$CREDS_DIR"
+chmod 700 "$CREDS_DIR"
+
+# Check if already initialized
+INIT_STATUS=$(curl -s "${BAO_ADDR}/v1/sys/init" | jq -r '.initialized')
+
+if [[ "$INIT_STATUS" == "false" ]]; then
+  echo "Initializing OpenBao..."
+
+  # Initialize with 1 key share (for simplicity)
+  INIT_OUTPUT=$(curl -s -X PUT "${BAO_ADDR}/v1/sys/init" \
+    -H "Content-Type: application/json" \
+    -d '{"secret_shares": 1, "secret_threshold": 1}')
+
+  # Save init output
+  echo "$INIT_OUTPUT" > "$CREDS_DIR/init-output.json"
+  chmod 600 "$CREDS_DIR/init-output.json"
+
+  ROOT_TOKEN=$(echo "$INIT_OUTPUT" | jq -r '.root_token')
+  UNSEAL_KEY=$(echo "$INIT_OUTPUT" | jq -r '.keys[0]')
+
+  echo "Unsealing OpenBao..."
+  curl -s -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+    -H "Content-Type: application/json" \
+    -d "{\"key\": \"${UNSEAL_KEY}\"}"
+else
+  echo "OpenBao already initialized"
+
+  if [[ -f "$CREDS_DIR/init-output.json" ]]; then
+    ROOT_TOKEN=$(jq -r '.root_token' "$CREDS_DIR/init-output.json")
+    UNSEAL_KEY=$(jq -r '.keys[0]' "$CREDS_DIR/init-output.json")
+
+    # Check if sealed
+    SEALED=$(curl -s "${BAO_ADDR}/v1/sys/seal-status" | jq -r '.sealed')
+    if [[ "$SEALED" == "true" ]]; then
+      echo "Unsealing OpenBao..."
+      curl -s -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+        -H "Content-Type: application/json" \
+        -d "{\"key\": \"${UNSEAL_KEY}\"}"
+    fi
+  else
+    echo "ERROR: Cannot find init-output.json"
+    exit 1
+  fi
+fi
+
+export BAO_TOKEN="$ROOT_TOKEN"
+
+# Wait for OpenBao to be ready
+sleep 5
+
+# Enable KV v2 secrets engine
+echo "Enabling KV v2 secrets engine at ${KV_PATH}..."
+curl -s -X POST "${BAO_ADDR}/v1/sys/mounts/${KV_PATH}" \
+  -H "X-Vault-Token: ${BAO_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "kv", "options": {"version": "2"}}' || true
+
+# Enable AppRole auth
+echo "Enabling AppRole auth..."
+curl -s -X POST "${BAO_ADDR}/v1/sys/auth/approle" \
+  -H "X-Vault-Token: ${BAO_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "approle"}' || true
+
+# Create policy for secrets access
+echo "Creating policy..."
+POLICY_HCL=$(cat << EOF
+path "${KV_PATH}/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "${KV_PATH}/data/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "${KV_PATH}/metadata/*" {
+  capabilities = ["list", "read", "delete"]
+}
+EOF
+)
+
+curl -s -X PUT "${BAO_ADDR}/v1/sys/policies/acl/${APPROLE_NAME}-policy" \
+  -H "X-Vault-Token: ${BAO_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d "{\"policy\": $(echo "$POLICY_HCL" | jq -Rs .)}"
+
+# Create AppRole
+echo "Creating AppRole: ${APPROLE_NAME}..."
+curl -s -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
+  -H "X-Vault-Token: ${BAO_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d "{\"policies\": [\"${APPROLE_NAME}-policy\"], \"token_ttl\": \"1h\", \"token_max_ttl\": \"4h\"}"
+
+# Get Role ID
+ROLE_ID=$(curl -s "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/role-id" \
+  -H "X-Vault-Token: ${BAO_TOKEN}" | jq -r '.data.role_id')
+
+# Generate Secret ID
+SECRET_ID=$(curl -s -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/secret-id" \
+  -H "X-Vault-Token: ${BAO_TOKEN}" | jq -r '.data.secret_id')
+
+# Save AppRole credentials
+cat > "$CREDS_DIR/approle-credentials.json" << EOF
+{
+  "role_id": "${ROLE_ID}",
+  "secret_id": "${SECRET_ID}",
+  "approle_name": "${APPROLE_NAME}",
+  "mount_path": "${KV_PATH}"
+}
+EOF
+chmod 600 "$CREDS_DIR/approle-credentials.json"
+
+# ============================================
+# HARDENING SECTION
+# ============================================
+
+# Create admin user if password provided
+if [[ -n "$ADMIN_PASSWORD" ]]; then
+  echo ""
+  echo "=== Setting up admin user ==="
+
+  # Enable userpass auth if not already enabled
+  curl -s -X POST "${BAO_ADDR}/v1/sys/auth/userpass" \
+    -H "X-Vault-Token: ${BAO_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{"type": "userpass"}' 2>/dev/null || true
+
+  # Create admin policy
+  ADMIN_POLICY=$(cat << 'ADMINPOLICYEOF'
+path "secret/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "sys/mounts/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "sys/mounts" {
+  capabilities = ["read", "list"]
+}
+path "sys/auth/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "sys/auth" {
+  capabilities = ["read", "list"]
+}
+path "sys/policies/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "sys/policies" {
+  capabilities = ["read", "list"]
+}
+path "auth/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "sys/health" {
+  capabilities = ["read"]
+}
+path "sys/seal-status" {
+  capabilities = ["read"]
+}
+ADMINPOLICYEOF
+)
+
+  curl -s -X PUT "${BAO_ADDR}/v1/sys/policies/acl/admin" \
+    -H "X-Vault-Token: ${BAO_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d "{\"policy\": $(echo "$ADMIN_POLICY" | jq -Rs .)}"
+
+  # Create admin user (use jq to properly escape password with special characters)
+  curl -s -X POST "${BAO_ADDR}/v1/auth/userpass/users/admin" \
+    -H "X-Vault-Token: ${BAO_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d "$(jq -n --arg pw "$ADMIN_PASSWORD" '{"password": $pw, "policies": ["admin"]}')"
+
+  # Save admin credentials (use jq to properly escape)
+  jq -n --arg pw "$ADMIN_PASSWORD" '{"username": "admin", "password": $pw}' > "$CREDS_DIR/admin-credentials.json"
+  chmod 600 "$CREDS_DIR/admin-credentials.json"
+  echo "Admin user created."
+fi
+
+# Configure firewall if allowed IPs provided
+if [[ -n "$ALLOWED_IPS" ]]; then
+  echo ""
+  echo "=== Configuring firewall ==="
+
+  # Remove open ports
+  sudo firewall-cmd --permanent --remove-port=8200/tcp 2>/dev/null || true
+  sudo firewall-cmd --permanent --remove-port=8201/tcp 2>/dev/null || true
+
+  # Always allow localhost
+  sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="127.0.0.1" port port="8200" protocol="tcp" accept' 2>/dev/null || true
+
+  # Add allowed IPs
+  IFS=',' read -ra IPS <<< "$ALLOWED_IPS"
+  for ip in "${IPS[@]}"; do
+    ip=$(echo "$ip" | xargs)  # trim whitespace
+    echo "  Allowing IP: $ip"
+    sudo firewall-cmd --permanent --add-rich-rule="rule family=\"ipv4\" source address=\"$ip\" port port=\"8200\" protocol=\"tcp\" accept" 2>/dev/null || true
+  done
+
+  sudo firewall-cmd --reload
+  echo "Firewall configured."
+fi
+
+# Enable TLS
+if [[ "$ENABLE_TLS" == "true" ]]; then
+  echo ""
+  echo "=== Enabling TLS ==="
+
+  CERT_DIR="/opt/openbao/certs"
+  mkdir -p "$CERT_DIR"
+
+  # Generate private key and self-signed certificate
+  openssl genrsa -out "$CERT_DIR/openbao.key" 4096 2>/dev/null
+  openssl req -new -x509 -days 3650 -key "$CERT_DIR/openbao.key" \
+    -out "$CERT_DIR/openbao.crt" \
+    -subj "/CN=openbao/O=Homelab/C=HU" \
+    -addext "subjectAltName=DNS:openbao,DNS:localhost,DNS:homelab-openbao,IP:127.0.0.1,IP:${OPENBAO_HOST}" 2>/dev/null
+
+  chmod 600 "$CERT_DIR/openbao.key"
+  chmod 644 "$CERT_DIR/openbao.crt"
+  echo "TLS certificates generated."
+
+  # Update OpenBao config for TLS
+  cat > /opt/openbao/config/config.hcl << EOF
+ui = true
+
+listener "tcp" {
+  address       = "0.0.0.0:8200"
+  tls_cert_file = "/openbao/certs/openbao.crt"
+  tls_key_file  = "/openbao/certs/openbao.key"
+}
+
+api_addr     = "https://${OPENBAO_HOST}:8200"
+cluster_addr = "https://${OPENBAO_HOST}:8201"
+
+storage "file" {
+  path = "/openbao/data"
+}
+EOF
+
+  # Update systemd service to mount certs directory
+  cat > ~/.config/systemd/user/openbao.service << EOF
+[Unit]
+Description=OpenBao Secret Management (Podman)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=5
+
+ExecStartPre=-/usr/bin/podman rm -f openbao
+ExecStart=/usr/bin/podman run --name openbao \\
+  --rm \\
+  --userns=keep-id \\
+  -p 8200:8200 \\
+  -p 8201:8201 \\
+  -v /opt/openbao/config:/openbao/config:z \\
+  -v /opt/openbao/data:/openbao/data:z \\
+  -v /opt/openbao/logs:/openbao/logs:z \\
+  -v /opt/openbao/certs:/openbao/certs:z \\
+  --cap-add=IPC_LOCK \\
+  --entrypoint bao \\
+  docker.io/openbao/openbao:2.4.4 server -config=/openbao/config/config.hcl
+
+ExecStop=/usr/bin/podman stop openbao
+
+[Install]
+WantedBy=default.target
+EOF
+
+  # Update auto-unseal script to use HTTPS
+  cat > ~/.local/bin/openbao-unseal.sh << 'UNSEALEOF'
+#!/bin/bash
+set -euo pipefail
+
+CREDS_DIR="$HOME/.openbao"
+BAO_ADDR="https://127.0.0.1:8200"
+
+# Wait for OpenBao to be ready
+for i in {1..30}; do
+  if curl -sk --max-time 2 "${BAO_ADDR}/v1/sys/health" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 2
+done
+
+# Check if sealed
+SEALED=$(curl -sk "${BAO_ADDR}/v1/sys/seal-status" 2>/dev/null | jq -r '.sealed' 2>/dev/null || echo "unknown")
+
+if [[ "$SEALED" == "true" ]]; then
+  if [[ -f "$CREDS_DIR/init-output.json" ]]; then
+    UNSEAL_KEY=$(jq -r '.keys[0]' "$CREDS_DIR/init-output.json")
+    echo "Unsealing OpenBao..."
+    curl -sk -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+      -H "Content-Type: application/json" \
+      -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
+    echo "OpenBao unsealed."
+  else
+    echo "ERROR: Cannot find unseal key at $CREDS_DIR/init-output.json"
+    exit 1
+  fi
+elif [[ "$SEALED" == "false" ]]; then
+  echo "OpenBao is already unsealed."
+else
+  echo "Could not determine seal status."
+fi
+UNSEALEOF
+  chmod 700 ~/.local/bin/openbao-unseal.sh
+
+  # Ensure XDG_RUNTIME_DIR is set
+  USER_ID=$(id -u)
+  export XDG_RUNTIME_DIR="/run/user/${USER_ID}"
+
+  # Reload and restart
+  systemctl --user daemon-reload
+  systemctl --user restart openbao
+
+  echo "Waiting for OpenBao to restart with TLS..."
+  sleep 5
+
+  # Wait and unseal
+  for i in {1..30}; do
+    if curl -sk --max-time 2 "https://127.0.0.1:8200/v1/sys/health" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 2
+  done
+
+  # Unseal after restart
+  SEALED=$(curl -sk "https://127.0.0.1:8200/v1/sys/seal-status" 2>/dev/null | jq -r '.sealed' 2>/dev/null || echo "unknown")
+  if [[ "$SEALED" == "true" ]]; then
+    echo "Unsealing after TLS restart..."
+    curl -sk -X PUT "https://127.0.0.1:8200/v1/sys/unseal" \
+      -H "Content-Type: application/json" \
+      -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
+  fi
+
+  echo "TLS enabled and OpenBao restarted."
+fi
+
+echo ""
+echo "============================================"
+echo "OpenBao configuration complete!"
+echo "============================================"
+echo ""
+echo "AppRole credentials: $CREDS_DIR/approle-credentials.json"
+echo "  Role ID: ${ROLE_ID}"
+echo "  Secret ID: ${SECRET_ID}"
+echo ""
+if [[ -n "$ADMIN_PASSWORD" ]]; then
+  echo "Admin credentials: $CREDS_DIR/admin-credentials.json"
+  echo "  Username: admin"
+  echo ""
+fi
+if [[ "$ENABLE_TLS" == "true" ]]; then
+  echo "API URL: https://${OPENBAO_HOST}:8200"
+  echo "UI URL:  https://${OPENBAO_HOST}:8200/ui"
+else
+  echo "API URL: http://${OPENBAO_HOST}:8200"
+  echo "UI URL:  http://${OPENBAO_HOST}:8200/ui"
+fi
+echo ""
+echo "Root token: $CREDS_DIR/init-output.json"
+echo "============================================"

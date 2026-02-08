@@ -227,17 +227,16 @@ resource "null_resource" "wait_for_vm" {
       # This is safe because we're only waiting for SSH availability, not doing sensitive operations
       # Production SSH access should use proper known_hosts verification
       SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o BatchMode=yes"
-      SSH_KEY="-i ${var.ssh_private_key_path}"
 
       %{if var.ssh_jump_host != null}
-      # Use jump host for private network
-      JUMP_OPTS="-J ${var.ssh_jump_host}"
+      # Use ProxyCommand with SSH agent for bastion host
+      PROXY_CMD="-o ProxyCommand=\"ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -W %h:%p ${var.ssh_bastion_user}@${var.ssh_jump_host}\""
       %{else}
-      JUMP_OPTS=""
+      PROXY_CMD=""
       %{endif}
 
       for i in $(seq 1 60); do
-        if ssh $SSH_OPTS $SSH_KEY $JUMP_OPTS '${var.cloud_init_user}'@'${local.vm_ip}' 'echo ready' 2>/dev/null; then
+        if eval ssh $SSH_OPTS $PROXY_CMD '${var.cloud_init_user}'@'${local.vm_ip}' 'echo ready' 2>/dev/null; then
           echo "VM ${var.vm_name} is ready!"
           exit 0
         fi

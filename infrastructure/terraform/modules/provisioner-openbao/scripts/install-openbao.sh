@@ -1,0 +1,178 @@
+#!/bin/bash
+set -euo pipefail
+
+# Ensure XDG_RUNTIME_DIR is set for systemd --user (required for SSH sessions)
+USER_ID=$(id -u)
+export XDG_RUNTIME_DIR="/run/user/${USER_ID}"
+
+# Ensure user lingering is enabled
+sudo loginctl enable-linger "$(whoami)" 2>/dev/null || true
+
+# Parse arguments
+VERSION="2.4.4"
+API_ADDR=""
+CLUSTER_ADDR=""
+STORAGE="file"
+ENABLE_UI="true"
+
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --version) VERSION="$2"; shift 2 ;;
+    --api-addr) API_ADDR="$2"; shift 2 ;;
+    --cluster-addr) CLUSTER_ADDR="$2"; shift 2 ;;
+    --storage) STORAGE="$2"; shift 2 ;;
+    --ui) ENABLE_UI="$2"; shift 2 ;;
+    *) echo "Unknown option: $1"; exit 1 ;;
+  esac
+done
+
+if [[ -z "$API_ADDR" ]]; then
+  echo "Usage: $0 --api-addr <addr> [--version <version>] [--storage <backend>] [--ui <true|false>]"
+  exit 1
+fi
+
+echo "Installing OpenBao ${VERSION} via Podman..."
+
+# Create config directory
+mkdir -p /opt/openbao/config /opt/openbao/data /opt/openbao/logs
+
+# Create configuration file
+cat > /opt/openbao/config/config.hcl << EOF
+ui = ${ENABLE_UI}
+
+listener "tcp" {
+  address     = "0.0.0.0:8200"
+  tls_disable = true
+}
+
+api_addr     = "${API_ADDR}"
+cluster_addr = "${CLUSTER_ADDR}"
+
+storage "${STORAGE}" {
+  path = "/openbao/data"
+}
+EOF
+
+# Create systemd user directory
+mkdir -p ~/.config/systemd/user
+
+# Create systemd user service for rootless podman
+cat > ~/.config/systemd/user/openbao.service << EOF
+[Unit]
+Description=OpenBao Secret Management (Podman)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=5
+
+ExecStartPre=-/usr/bin/podman rm -f openbao
+ExecStart=/usr/bin/podman run --name openbao \
+  --rm \
+  --userns=keep-id \
+  -p 8200:8200 \
+  -p 8201:8201 \
+  -v /opt/openbao/config:/openbao/config:z \
+  -v /opt/openbao/data:/openbao/data:z \
+  -v /opt/openbao/logs:/openbao/logs:z \
+  --cap-add=IPC_LOCK \
+  --entrypoint bao \
+  docker.io/openbao/openbao:${VERSION} server -config=/openbao/config/config.hcl
+
+ExecStop=/usr/bin/podman stop openbao
+
+[Install]
+WantedBy=default.target
+EOF
+
+# Create auto-unseal script
+mkdir -p ~/.local/bin
+cat > ~/.local/bin/openbao-unseal.sh << 'UNSEALEOF'
+#!/bin/bash
+set -euo pipefail
+
+CREDS_DIR="$HOME/.openbao"
+BAO_ADDR="http://127.0.0.1:8200"
+
+# Wait for OpenBao to be ready
+for i in {1..30}; do
+  if curl -s --max-time 2 "${BAO_ADDR}/v1/sys/health" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 2
+done
+
+# Check if sealed
+SEALED=$(curl -s "${BAO_ADDR}/v1/sys/seal-status" 2>/dev/null | jq -r '.sealed' 2>/dev/null || echo "unknown")
+
+if [[ "$SEALED" == "true" ]]; then
+  if [[ -f "$CREDS_DIR/init-output.json" ]]; then
+    UNSEAL_KEY=$(jq -r '.keys[0]' "$CREDS_DIR/init-output.json")
+    echo "Unsealing OpenBao..."
+    curl -s -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+      -H "Content-Type: application/json" \
+      -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
+    echo "OpenBao unsealed."
+  else
+    echo "ERROR: Cannot find unseal key at $CREDS_DIR/init-output.json"
+    exit 1
+  fi
+elif [[ "$SEALED" == "false" ]]; then
+  echo "OpenBao is already unsealed."
+else
+  echo "Could not determine seal status."
+fi
+UNSEALEOF
+
+chmod 700 ~/.local/bin/openbao-unseal.sh
+
+# Create auto-unseal systemd service
+cat > ~/.config/systemd/user/openbao-unseal.service << EOF
+[Unit]
+Description=OpenBao Auto-Unseal
+After=openbao.service
+Requires=openbao.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/openbao-unseal.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target
+EOF
+
+# Reload systemd user daemon
+systemctl --user daemon-reload
+
+# Enable services
+systemctl --user enable openbao
+systemctl --user enable openbao-unseal
+
+# Start OpenBao (unseal will run after configure creates the init-output.json)
+systemctl --user start openbao
+
+# Check service status
+echo "Checking OpenBao service status..."
+sleep 3
+systemctl --user status openbao --no-pager || true
+
+# Wait for OpenBao to start
+echo "Waiting for OpenBao to start..."
+for i in {1..30}; do
+  if curl -s --max-time 2 "http://127.0.0.1:8200/v1/sys/health" >/dev/null 2>&1; then
+    echo "OpenBao is running!"
+    exit 0
+  fi
+  echo "Waiting... ($i/30)"
+  sleep 2
+done
+
+echo "ERROR: OpenBao failed to start within 60 seconds"
+echo "Service status:"
+systemctl --user status openbao --no-pager || true
+echo "Container logs:"
+podman logs openbao 2>&1 || true
+exit 1

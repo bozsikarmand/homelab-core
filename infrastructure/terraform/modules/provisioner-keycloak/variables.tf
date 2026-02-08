@@ -1,0 +1,82 @@
+variable "ssh_host" {
+  description = "SSH host IP address"
+  type        = string
+}
+
+variable "ssh_user" {
+  description = "SSH username"
+  type        = string
+  default     = "deploy"
+}
+
+variable "ssh_private_key_path" {
+  description = "Path to SSH private key"
+  type        = string
+}
+
+variable "bastion_host" {
+  description = "Bastion host for SSH jump"
+  type        = string
+  default     = null
+}
+
+variable "bastion_user" {
+  description = "Bastion SSH user"
+  type        = string
+  default     = "root"
+}
+
+variable "bastion_private_key_path" {
+  description = "Path to SSH private key for bastion host (defaults to ssh_private_key_path)"
+  type        = string
+  default     = null
+}
+
+variable "domain" {
+  description = "Domain for Keycloak (e.g., keycloak.example.com)"
+  type        = string
+}
+
+variable "admin_user" {
+  description = "Keycloak admin username"
+  type        = string
+  default     = "admin"
+}
+
+variable "admin_password" {
+  description = "Keycloak admin password (auto-generated if empty)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "db_password" {
+  description = "PostgreSQL password (auto-generated if empty)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "realm_name" {
+  description = "Name of the realm to create"
+  type        = string
+  default     = ""
+}
+
+variable "client_id" {
+  description = "OIDC client ID to create"
+  type        = string
+  default     = ""
+}
+
+variable "client_redirect_uris" {
+  description = "List of allowed redirect URIs for the client"
+  type        = list(string)
+  default     = []
+}
+
+variable "keycloak_version" {
+  description = "Keycloak version"
+  type        = string
+  default     = "26.0"
+}

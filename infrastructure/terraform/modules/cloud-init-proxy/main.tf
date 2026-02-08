@@ -142,12 +142,13 @@ locals {
       length(var.backend_hosts) > 0 ? join(" && ", [for host, ip in var.backend_hosts : "echo '${ip} ${host}' >> /etc/hosts"]) : "true",
 
       # Firewall - STRICT: NO inbound ports (Cloudflare Tunnel only)
-      # SSH only for management
-      "firewall-cmd --permanent --zone=public --set-target=DROP",
+      # SSH only for management - ADD SSH FIRST before setting DROP target
       "firewall-cmd --permanent --add-service=ssh",
       # Allow outbound HTTPS for Cloudflare Tunnel
       "firewall-cmd --permanent --direct --add-rule ipv4 filter OUTPUT 0 -p tcp --dport 443 -j ACCEPT",
       "firewall-cmd --permanent --direct --add-rule ipv4 filter OUTPUT 0 -p tcp --dport 7844 -j ACCEPT",
+      # Now set DROP target (after SSH is allowed)
+      "firewall-cmd --permanent --zone=public --set-target=DROP",
       "firewall-cmd --reload",
 
       # SELinux enforcing

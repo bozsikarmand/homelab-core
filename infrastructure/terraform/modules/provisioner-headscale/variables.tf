@@ -52,9 +52,9 @@ variable "ui_enabled" {
 }
 
 variable "ui_version" {
-  description = "Headscale UI version"
+  description = "Headplane version"
   type        = string
-  default     = "2024.01.13"
+  default     = "0.6.1"
 }
 
 # Initial users

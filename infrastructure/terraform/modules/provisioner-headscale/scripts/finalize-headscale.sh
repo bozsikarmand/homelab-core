@@ -32,15 +32,15 @@ log_info "Verifying services..."
 
 if systemctl is-active --quiet headscale; then
     log_success "Headscale is running"
-    headscale version
+    /usr/local/bin/headscale version
 else
     log_warn "Headscale is not running"
 fi
 
-if systemctl is-active --quiet headscale-ui; then
-    log_success "Headscale UI is running"
+if systemctl is-active --quiet headplane; then
+    log_success "Headplane UI is running on http://127.0.0.1:3000"
 else
-    log_warn "Headscale UI is not running (optional)"
+    log_warn "Headplane UI is not running (optional)"
 fi
 
 # Security checks
@@ -60,8 +60,9 @@ fi
 # Create status script
 cat > /usr/local/bin/headscale-status << 'STATUSEOF'
 #!/bin/bash
+HEADSCALE=/usr/local/bin/headscale
 echo "=== Headscale Status ==="
-headscale version
+$HEADSCALE version
 echo ""
 
 echo "=== Service Status ==="
@@ -74,11 +75,11 @@ done
 
 echo ""
 echo "=== Users ==="
-headscale users list 2>/dev/null || echo "Unable to list users"
+$HEADSCALE users list 2>/dev/null || echo "Unable to list users"
 
 echo ""
 echo "=== Nodes ==="
-headscale nodes list 2>/dev/null || echo "No nodes registered"
+$HEADSCALE nodes list 2>/dev/null || echo "No nodes registered"
 
 echo ""
 echo "=== Resource Usage ==="

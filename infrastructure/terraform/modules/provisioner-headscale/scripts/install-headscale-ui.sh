@@ -27,6 +27,12 @@ done
 
 log_info "Installing Headscale UI v$UI_VERSION"
 
+# Install unzip if not present
+if ! command -v unzip &> /dev/null; then
+    log_info "Installing unzip..."
+    dnf install -y unzip
+fi
+
 # Create directory for UI
 mkdir -p /var/www/headscale-ui
 

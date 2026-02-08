@@ -1,16 +1,14 @@
 # =============================================================================
+# Homelab Core Infrastructure - Variables
+# =============================================================================
+
+# =============================================================================
 # Proxmox Configuration
 # =============================================================================
 
 variable "proxmox_endpoint" {
   description = "Proxmox API endpoint URL"
   type        = string
-}
-
-variable "proxmox_api_token" {
-  description = "Proxmox API token (format: user@realm!tokenid=secret)"
-  type        = string
-  sensitive   = true
 }
 
 variable "proxmox_insecure" {
@@ -48,6 +46,12 @@ variable "ssh_public_key_path" {
 
 variable "ssh_jump_host" {
   description = "SSH jump host (e.g., root@proxmox-ip)"
+  type        = string
+  default     = null
+}
+
+variable "ssh_bastion_key_path" {
+  description = "Path to SSH private key for bastion/jump host"
   type        = string
   default     = null
 }
@@ -108,13 +112,130 @@ variable "cloud_image_datastore" {
 variable "os_type" {
   description = "Operating system type"
   type        = string
-  default     = "almalinux"
+  default     = "oracle"
 }
 
 variable "os_version" {
   description = "Operating system version"
   type        = string
-  default     = "10"
+  default     = "9"
+}
+
+# =============================================================================
+# OpenBao VM Configuration
+# =============================================================================
+
+variable "openbao_vm_id" {
+  description = "VM ID for OpenBao"
+  type        = number
+  default     = 120
+}
+
+variable "openbao_ip_address" {
+  description = "IP address for OpenBao VM (CIDR format)"
+  type        = string
+  default     = "192.168.100.20/24"
+}
+
+variable "openbao_cpu_cores" {
+  description = "CPU cores for OpenBao VM"
+  type        = number
+  default     = 2
+}
+
+variable "openbao_memory_mb" {
+  description = "Memory in MB for OpenBao VM"
+  type        = number
+  default     = 2048
+}
+
+variable "openbao_disk_size" {
+  description = "Disk size for OpenBao VM"
+  type        = string
+  default     = "40G"
+}
+
+variable "openbao_version" {
+  description = "OpenBao version"
+  type        = string
+  default     = "2.4.4"
+}
+
+variable "openbao_storage_backend" {
+  description = "OpenBao storage backend (file, raft)"
+  type        = string
+  default     = "file"
+}
+
+variable "openbao_enable_ui" {
+  description = "Enable OpenBao web UI"
+  type        = bool
+  default     = true
+}
+
+variable "openbao_kv_mount_path" {
+  description = "Path to mount KV v2 secrets engine"
+  type        = string
+  default     = "secret"
+}
+
+variable "openbao_approle_name" {
+  description = "Name of the AppRole to create"
+  type        = string
+  default     = "provisioner"
+}
+
+variable "openbao_approle_policies" {
+  description = "Policies to attach to the AppRole"
+  type        = list(string)
+  default     = ["default"]
+}
+
+# =============================================================================
+# OpenBao Security/Hardening Configuration
+# =============================================================================
+
+variable "openbao_admin_password" {
+  description = "Password for OpenBao admin user (if empty, no admin user created)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "openbao_allowed_ips" {
+  description = "Comma-separated list of IPs allowed to access OpenBao (e.g., '192.168.100.1,192.168.1.136')"
+  type        = string
+  default     = ""
+}
+
+variable "openbao_enable_tls" {
+  description = "Enable TLS (HTTPS) for OpenBao"
+  type        = bool
+  default     = true
+}
+
+# =============================================================================
+# OpenBao Vault Provider (for reading secrets after OpenBao is deployed)
+# =============================================================================
+
+variable "openbao_address" {
+  description = "OpenBao API address for Vault provider (via SSH tunnel: https://localhost:8200)"
+  type        = string
+  default     = "https://localhost:8200"
+}
+
+variable "openbao_approle_role_id" {
+  description = "OpenBao AppRole Role ID (from BWS or manual)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "openbao_approle_secret_id" {
+  description = "OpenBao AppRole Secret ID (from BWS or manual)"
+  type        = string
+  default     = ""
+  sensitive   = true
 }
 
 # =============================================================================
@@ -122,161 +243,96 @@ variable "os_version" {
 # =============================================================================
 
 variable "proxy_vm_id" {
-  description = "VM ID for proxy"
+  description = "VM ID for Proxy (set to null to skip proxy deployment)"
   type        = number
-  default     = 110
+  default     = null
 }
 
 variable "proxy_ip_address" {
-  description = "IP address for proxy VM (CIDR format)"
+  description = "IP address for Proxy VM (CIDR format)"
   type        = string
   default     = "192.168.100.10/24"
 }
 
 variable "proxy_cpu_cores" {
-  description = "CPU cores for proxy VM"
+  description = "CPU cores for Proxy VM"
   type        = number
   default     = 1
 }
 
 variable "proxy_memory_mb" {
-  description = "Memory in MB for proxy VM"
+  description = "Memory in MB for Proxy VM"
   type        = number
   default     = 1024
 }
 
 variable "proxy_disk_size" {
-  description = "Disk size for proxy VM"
+  description = "Disk size for Proxy VM"
   type        = string
   default     = "20G"
 }
 
-variable "proxy_domain" {
-  description = "Primary domain for Traefik"
-  type        = string
-  default     = ""
-}
-
-variable "proxy_backend_hosts" {
-  description = "Map of hostname to IP for /etc/hosts"
-  type        = map(string)
-  default     = {}
-}
-
-variable "proxy_routing_configs" {
-  description = "Map of Traefik dynamic routing configs (filename without .yml -> YAML content)"
-  type        = map(string)
-  default     = {}
-}
-
-# =============================================================================
-# Traefik Configuration
-# =============================================================================
-
 variable "traefik_version" {
-  description = "Traefik version"
+  description = "Traefik version to install on proxy"
   type        = string
   default     = "3.2.3"
 }
 
+variable "proxy_domain" {
+  description = "Primary domain for Traefik TLS"
+  type        = string
+  default     = ""
+}
+
 # =============================================================================
-# Cloudflare Configuration
+# Cloudflare Configuration (for Proxy VM)
 # =============================================================================
 
 variable "cloudflare_tunnel_token" {
-  description = "Cloudflare Tunnel token"
+  description = "Cloudflare Tunnel token (from BWS or environment)"
   type        = string
+  default     = ""
   sensitive   = true
 }
 
 variable "cloudflare_origin_cert" {
-  description = "Cloudflare Origin Certificate (PEM)"
+  description = "Cloudflare Origin certificate PEM (optional)"
   type        = string
-  sensitive   = true
   default     = ""
+  sensitive   = true
 }
 
 variable "cloudflare_origin_key" {
-  description = "Cloudflare Origin Certificate private key (PEM)"
+  description = "Cloudflare Origin private key PEM (optional)"
   type        = string
-  sensitive   = true
   default     = ""
-}
-
-variable "warp_access_enabled" {
-  description = "Enable direct HTTPS access via Cloudflare WARP"
-  type        = bool
-  default     = false
+  sensitive   = true
 }
 
 # =============================================================================
-# Headscale VM Configuration
+# Secret Generation Configuration
 # =============================================================================
 
-variable "headscale_vm_id" {
-  description = "VM ID for Headscale"
-  type        = number
-  default     = 111
-}
-
-variable "headscale_ip_address" {
-  description = "IP address for Headscale VM (CIDR format)"
+variable "apex_workspace_name" {
+  description = "APEX workspace name (written to OpenBao)"
   type        = string
-  default     = "192.168.100.11/24"
+  default     = "CENTRAL"
 }
 
-variable "headscale_cpu_cores" {
-  description = "CPU cores for Headscale VM"
-  type        = number
-  default     = 1
-}
-
-variable "headscale_memory_mb" {
-  description = "Memory in MB for Headscale VM"
-  type        = number
-  default     = 1024
-}
-
-variable "headscale_disk_size" {
-  description = "Disk size for Headscale VM"
+variable "oracle_dev_username" {
+  description = "Oracle developer username (written to OpenBao)"
   type        = string
-  default     = "20G"
+  default     = "BOZSIKARMAND"
 }
 
-# =============================================================================
-# Headscale Configuration
-# =============================================================================
-
-variable "headscale_version" {
-  description = "Headscale version"
+variable "apex_admin_email" {
+  description = "APEX admin email (written to OpenBao)"
   type        = string
-  default     = "0.23.0"
+  default     = "admin@armands.dev"
 }
 
-variable "headscale_server_url" {
-  description = "Public URL for Headscale server"
+variable "apex_dev_email" {
+  description = "APEX developer email (written to OpenBao)"
   type        = string
-}
-
-variable "headscale_base_domain" {
-  description = "Base domain for MagicDNS"
-  type        = string
-}
-
-variable "headscale_derp_enabled" {
-  description = "Enable embedded DERP server"
-  type        = bool
-  default     = true
-}
-
-variable "headscale_ui_enabled" {
-  description = "Enable Headscale UI"
-  type        = bool
-  default     = true
-}
-
-variable "headscale_initial_users" {
-  description = "Initial users to create"
-  type        = list(string)
-  default     = []
+  default     = "admin@armands.dev"
 }
