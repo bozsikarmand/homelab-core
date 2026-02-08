@@ -1,12 +1,25 @@
 # =============================================================================
+# Homelab Core Infrastructure - Example Configuration
+# =============================================================================
+# Copy this to terraform.tfvars and fill in your values
+#
+# Required secrets (use deploy.sh to load from BWS, or set manually):
+#   - TF_VAR_proxmox_api_token
+#   - TF_VAR_openbao_admin_password
+#
+# Usage:
+#   ./deploy.sh plan
+#   ./deploy.sh apply
+# =============================================================================
+
+# =============================================================================
 # Proxmox Configuration
 # =============================================================================
 
-proxmox_endpoint  = "https://proxmox.example.com:8006"
-proxmox_api_token = "terraform@pve!terraform=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-proxmox_insecure  = false
-proxmox_node      = "pve"
-proxmox_ssh_user  = "root"
+proxmox_endpoint = "https://proxmox.example.com:8006"
+proxmox_insecure = false
+proxmox_node     = "pve"
+proxmox_ssh_user = "root"
 
 # =============================================================================
 # SSH Configuration
@@ -14,7 +27,8 @@ proxmox_ssh_user  = "root"
 
 ssh_private_key_path = "~/.ssh/id_rsa"
 ssh_public_key_path  = "~/.ssh/id_rsa.pub"
-ssh_jump_host        = "root@192.168.1.100"  # Proxmox IP
+ssh_jump_host        = "192.168.1.100"  # Proxmox IP for bastion
+ssh_bastion_key_path = "~/.ssh/id_rsa"  # Key for bastion access
 deploy_user          = "deploy"
 
 # =============================================================================
@@ -37,71 +51,34 @@ cloud_image_datastore = "local"
 # OS Configuration
 # =============================================================================
 
-os_type    = "almalinux"
-os_version = "10"
+os_type    = "oracle"
+os_version = "9"
 
 # =============================================================================
-# Proxy VM Configuration
+# OpenBao VM Configuration
 # =============================================================================
 
-proxy_vm_id      = 110
-proxy_ip_address = "192.168.100.10/24"
-proxy_cpu_cores  = 1
-proxy_memory_mb  = 1024
-proxy_disk_size  = "20G"
-proxy_domain     = "armands.dev"
-
-# Backend hosts for /etc/hosts (used by Traefik to reach services)
-proxy_backend_hosts = {
-  "apex-web"       = "192.168.100.20"
-  "minecraft"      = "192.168.100.40"
-  "homelab-headscale" = "192.168.100.11"
-}
-
-# Traefik dynamic routing configs (added by other projects)
-# proxy_routing_configs = {
-#   "apex" = <<-EOT
-#     http:
-#       routers:
-#         apex:
-#           rule: "Host(`apex.armands.dev`)"
-#           service: apex-web
-#           ...
-#   EOT
-# }
+openbao_vm_id      = 120
+openbao_ip_address = "192.168.100.20/24"
+openbao_cpu_cores  = 2
+openbao_memory_mb  = 2048
+openbao_disk_size  = "20G"
 
 # =============================================================================
-# Traefik Configuration
+# OpenBao Configuration
 # =============================================================================
 
-traefik_version = "3.2.3"
+openbao_version         = "2.4.4"
+openbao_storage_backend = "file"
+openbao_enable_ui       = true
+openbao_kv_mount_path   = "secret"
+openbao_approle_name    = "provisioner"
+openbao_approle_policies = ["default"]
 
 # =============================================================================
-# Cloudflare Configuration
+# OpenBao Security/Hardening Configuration
 # =============================================================================
+# openbao_admin_password is loaded from BWS via deploy.sh
 
-cloudflare_tunnel_token = "eyJhIjoixx..."
-cloudflare_origin_cert  = ""  # Optional: PEM content for Full strict SSL
-cloudflare_origin_key   = ""  # Optional: Private key PEM content
-warp_access_enabled     = true
-
-# =============================================================================
-# Headscale VM Configuration
-# =============================================================================
-
-headscale_vm_id      = 111
-headscale_ip_address = "192.168.100.11/24"
-headscale_cpu_cores  = 1
-headscale_memory_mb  = 1024
-headscale_disk_size  = "20G"
-
-# =============================================================================
-# Headscale Configuration
-# =============================================================================
-
-headscale_version     = "0.23.0"
-headscale_server_url  = "https://headscale.armands.dev"
-headscale_base_domain = "ts.armands.dev"
-headscale_derp_enabled = true
-headscale_ui_enabled   = true
-headscale_initial_users = ["armand", "girlfriend"]
+openbao_allowed_ips = "192.168.100.1"  # Comma-separated IPs allowed to access
+openbao_enable_tls  = true             # Enable HTTPS with self-signed cert

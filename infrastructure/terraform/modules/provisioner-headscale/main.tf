@@ -7,22 +7,17 @@ terraform {
   }
 }
 
-locals {
-  bastion_private_key = var.bastion_private_key_path != null ? file(var.bastion_private_key_path) : file(var.ssh_private_key_path)
-}
-
 # Upload installation scripts
 resource "null_resource" "upload_scripts" {
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "remote-exec" {
@@ -49,15 +44,14 @@ resource "null_resource" "install_headscale" {
   depends_on = [null_resource.upload_scripts]
 
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "remote-exec" {
@@ -67,26 +61,25 @@ resource "null_resource" "install_headscale" {
   }
 }
 
-# Install Headscale UI (optional)
-resource "null_resource" "install_headscale_ui" {
+# Install Headplane UI (optional)
+resource "null_resource" "install_headplane" {
   count      = var.ui_enabled ? 1 : 0
   depends_on = [null_resource.install_headscale]
 
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "remote-exec" {
     inline = [
-      "sudo /opt/install/scripts/install-headscale-ui.sh --version '${var.ui_version}'",
+      "sudo /opt/install/scripts/install-headplane.sh --version '${var.ui_version}'",
     ]
   }
 }
@@ -98,20 +91,19 @@ resource "null_resource" "create_users" {
   for_each = toset(var.initial_users)
 
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "remote-exec" {
     inline = [
-      "sudo headscale users create '${each.value}' 2>/dev/null || echo 'User ${each.value} already exists'",
+      "sudo /usr/local/bin/headscale users create '${each.value}' || echo 'User ${each.value} may already exist'",
     ]
   }
 }
@@ -120,20 +112,19 @@ resource "null_resource" "create_users" {
 resource "null_resource" "finalize_headscale" {
   depends_on = [
     null_resource.install_headscale,
-    null_resource.install_headscale_ui,
+    null_resource.install_headplane,
     null_resource.create_users,
   ]
 
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "remote-exec" {

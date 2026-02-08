@@ -328,3 +328,15 @@ variable "ssh_private_key_path" {
   type        = string
   default     = "~/.ssh/id_rsa"
 }
+
+variable "ssh_bastion_key_path" {
+  description = "Path to SSH private key for the bastion/jump host (defaults to ssh_private_key_path)"
+  type        = string
+  default     = null
+}
+
+variable "ssh_bastion_user" {
+  description = "SSH user for the bastion/jump host"
+  type        = string
+  default     = "root"
+}

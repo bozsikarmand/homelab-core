@@ -7,22 +7,17 @@ terraform {
   }
 }
 
-locals {
-  bastion_private_key = var.bastion_private_key_path != null ? file(var.bastion_private_key_path) : file(var.ssh_private_key_path)
-}
-
 # Upload installation scripts
 resource "null_resource" "upload_scripts" {
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "remote-exec" {
@@ -49,15 +44,14 @@ resource "null_resource" "install_traefik" {
   depends_on = [null_resource.upload_scripts]
 
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   # Upload Cloudflare Origin Certificate via file if provided
@@ -92,15 +86,14 @@ resource "null_resource" "upload_routing_configs" {
   for_each = var.routing_configs
 
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "file" {
@@ -122,15 +115,14 @@ resource "null_resource" "install_cloudflared" {
   depends_on = [null_resource.install_traefik]
 
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "file" {
@@ -152,15 +144,14 @@ resource "null_resource" "setup_warp_access" {
   depends_on = [null_resource.install_cloudflared]
 
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "remote-exec" {
@@ -180,15 +171,14 @@ resource "null_resource" "finalize_proxy" {
   ]
 
   connection {
-    type        = "ssh"
-    host        = var.ssh_host
-    user        = var.ssh_user
-    private_key = file(var.ssh_private_key_path)
-    port        = var.ssh_port
+    type  = "ssh"
+    host  = var.ssh_host
+    user  = var.ssh_user
+    agent = true
+    port  = var.ssh_port
 
-    bastion_host        = var.bastion_host
-    bastion_user        = var.bastion_user
-    bastion_private_key = var.bastion_host != null ? local.bastion_private_key : null
+    bastion_host = var.bastion_host
+    bastion_user = var.bastion_user
   }
 
   provisioner "remote-exec" {

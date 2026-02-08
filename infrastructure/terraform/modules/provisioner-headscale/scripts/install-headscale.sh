@@ -51,26 +51,65 @@ log_info "  Server URL: $SERVER_URL"
 log_info "  Base domain: $BASE_DOMAIN"
 log_info "  DERP enabled: $ENABLE_DERP"
 
-# Download Headscale
-HEADSCALE_URL="https://github.com/juanfont/headscale/releases/download/v${HEADSCALE_VERSION}/headscale_${HEADSCALE_VERSION}_linux_amd64.rpm"
+# Download Headscale binary
+HEADSCALE_URL="https://github.com/juanfont/headscale/releases/download/v${HEADSCALE_VERSION}/headscale_${HEADSCALE_VERSION}_linux_amd64"
 
 log_info "Downloading Headscale..."
 cd /tmp
-wget --progress=bar:force -O headscale.rpm "$HEADSCALE_URL" || {
+wget --progress=bar:force -O headscale "$HEADSCALE_URL" || {
     log_error "Failed to download Headscale"
     exit 1
 }
 
 log_info "Installing Headscale..."
-dnf install -y ./headscale.rpm
+chmod +x headscale
+mv headscale /usr/local/bin/headscale
+
+# Set SELinux context for the binary
+if command -v restorecon &> /dev/null; then
+    restorecon -v /usr/local/bin/headscale
+    # Allow execution as bin_t
+    chcon -t bin_t /usr/local/bin/headscale
+fi
+
+# Create headscale user and group if they don't exist
+if ! id -u headscale &>/dev/null; then
+    useradd --system --no-create-home --shell /sbin/nologin headscale
+fi
 
 # Verify installation
-if ! command -v headscale &> /dev/null; then
-    log_error "Headscale installation failed"
+if [[ ! -x /usr/local/bin/headscale ]]; then
+    log_error "Headscale binary not executable"
     exit 1
 fi
 
-log_info "Installed: headscale $(headscale version)"
+log_info "Installed: $(/usr/local/bin/headscale version)"
+
+# Create systemd service
+log_info "Creating systemd service..."
+cat > /etc/systemd/system/headscale.service << 'SERVICEEOF'
+[Unit]
+Description=headscale coordination server for Tailscale
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=headscale
+Group=headscale
+ExecStart=/usr/local/bin/headscale serve
+Restart=always
+RestartSec=5
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/headscale /var/run/headscale /etc/headscale
+
+[Install]
+WantedBy=multi-user.target
+SERVICEEOF
 
 # Create directories
 mkdir -p /etc/headscale
@@ -120,6 +159,7 @@ derp:
     region_code: "homelab"
     region_name: "Homelab"
     stun_listen_addr: "0.0.0.0:3478"
+    private_key_path: /var/lib/headscale/derp_server_private.key
   urls: []
   auto_update_enabled: true
   update_frequency: 24h
@@ -168,7 +208,6 @@ oidc:
   allowed_domains: []
   allowed_users: []
   allowed_groups: []
-  strip_email_domain: true
 EOF
 
 # Set permissions
@@ -205,7 +244,7 @@ else
 fi
 
 # Clean up
-rm -f /tmp/headscale.rpm
+rm -f /tmp/headscale
 
 log_success "Headscale v$HEADSCALE_VERSION installation complete!"
 echo ""

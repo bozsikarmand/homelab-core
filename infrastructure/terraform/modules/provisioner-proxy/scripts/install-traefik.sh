@@ -64,7 +64,7 @@ TRAEFIK_URL="https://github.com/traefik/traefik/releases/download/v${TRAEFIK_VER
 
 log_info "Downloading Traefik..."
 cd /tmp
-wget --progress=bar:force -O traefik.tar.gz "$TRAEFIK_URL" || {
+curl -fSL -o traefik.tar.gz "$TRAEFIK_URL" || {
     log_error "Failed to download Traefik"
     exit 1
 }
