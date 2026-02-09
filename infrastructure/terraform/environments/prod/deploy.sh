@@ -24,6 +24,50 @@ SSH_BASTION_USER="root"
 SSH_BASTION_KEY="$HOME/.ssh/homeserver"
 SSH_DEPLOY_KEY="$HOME/.ssh/terraform-deploy"
 DEPLOY_USER="deploy"
+OPENBAO_IP="192.168.100.20"
+
+# =============================================================================
+# SSH Tunnel management
+# =============================================================================
+
+start_ssh_tunnel() {
+  # Check if tunnel already exists
+  if ss -tln 2>/dev/null | grep -q ':8200 '; then
+    echo "SSH tunnel to OpenBao already active (port 8200 in use)."
+    return 0
+  fi
+
+  echo "Starting SSH tunnel to OpenBao (localhost:8200 -> ${OPENBAO_IP}:8200)..."
+  ssh -i "$SSH_BASTION_KEY" \
+    -L "8200:${OPENBAO_IP}:8200" \
+    "${SSH_BASTION_USER}@${SSH_JUMP_HOST}" \
+    -N -f -o StrictHostKeyChecking=no -o ExitOnForwardFailure=yes
+
+  # Wait for tunnel to be ready
+  for i in $(seq 1 10); do
+    if ss -tln 2>/dev/null | grep -q ':8200 '; then
+      echo "SSH tunnel established."
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "WARNING: SSH tunnel may not be ready yet."
+}
+
+stop_ssh_tunnel() {
+  # Kill any ssh tunnel we started (port forwarding to 8200)
+  local pids
+  pids=$(pgrep -f "ssh.*-L.*8200:${OPENBAO_IP}:8200" || true)
+  if [[ -n "$pids" ]]; then
+    echo "Stopping SSH tunnel (PID: $pids)..."
+    kill "$pids" 2>/dev/null || true
+  fi
+}
+
+cleanup() {
+  stop_ssh_tunnel
+}
+trap cleanup EXIT
 
 # Check for BWS access token
 if [[ -z "${BWS_ACCESS_TOKEN:-}" ]]; then
@@ -317,7 +361,9 @@ if [[ "$COMMAND" == "bootstrap" ]]; then
 fi
 
 # Normal mode: load AppRole creds or set first-run mode
-if ! load_full_creds; then
+if load_full_creds; then
+  start_ssh_tunnel
+else
   set_first_run_mode
 fi
 
