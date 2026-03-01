@@ -226,11 +226,12 @@ resource "null_resource" "wait_for_vm" {
       # Bootstrap phase: Use StrictHostKeyChecking=no to handle freshly created VMs
       # This is safe because we're only waiting for SSH availability, not doing sensitive operations
       # Production SSH access should use proper known_hosts verification
-      SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o BatchMode=yes"
+      SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o BatchMode=yes -i ${var.ssh_private_key_path}"
 
       %{if var.ssh_jump_host != null}
-      # Use ProxyCommand with SSH agent for bastion host
-      PROXY_CMD="-o ProxyCommand=\"ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -W %h:%p ${var.ssh_bastion_user}@${var.ssh_jump_host}\""
+      # Use ProxyCommand for bastion host
+      BASTION_KEY="${coalesce(var.ssh_bastion_key_path, var.ssh_private_key_path)}"
+      PROXY_CMD="-o ProxyCommand=\"ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i $BASTION_KEY -W %h:%p ${var.ssh_bastion_user}@${var.ssh_jump_host}\""
       %{else}
       PROXY_CMD=""
       %{endif}
