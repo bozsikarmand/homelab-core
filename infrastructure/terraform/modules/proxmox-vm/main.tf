@@ -237,14 +237,25 @@ resource "null_resource" "wait_for_vm" {
       %{endif}
 
       for i in $(seq 1 60); do
-        if eval ssh $SSH_OPTS $PROXY_CMD '${var.cloud_init_user}'@'${local.vm_ip}' 'echo ready' 2>/dev/null; then
-          echo "VM ${var.vm_name} is ready!"
-          exit 0
+        if [ $i -le 55 ]; then
+          # Suppress errors during normal attempts
+          if eval ssh $SSH_OPTS $PROXY_CMD '${var.cloud_init_user}'@'${local.vm_ip}' 'echo ready' 2>/dev/null; then
+            echo "VM ${var.vm_name} is ready!"
+            exit 0
+          fi
+        else
+          # Show SSH errors in the last 5 attempts for debugging
+          echo "Attempt $i/60 - showing SSH errors:"
+          if eval ssh $SSH_OPTS $PROXY_CMD '${var.cloud_init_user}'@'${local.vm_ip}' 'echo ready' 2>&1; then
+            echo "VM ${var.vm_name} is ready!"
+            exit 0
+          fi
         fi
         echo "Attempt $i/60 - VM not ready yet, waiting..."
         sleep 10
       done
       echo "Timeout waiting for VM ${var.vm_name}"
+      echo "SSH command: ssh $SSH_OPTS $PROXY_CMD '${var.cloud_init_user}'@'${local.vm_ip}' 'echo ready'"
       exit 1
     EOT
   }
