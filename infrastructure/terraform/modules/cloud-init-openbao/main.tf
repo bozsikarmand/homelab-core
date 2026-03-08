@@ -12,10 +12,18 @@ users:
     groups: wheel
     sudo: ALL=(ALL) NOPASSWD:ALL
     shell: /bin/bash
+%{if var.password_hash != null~}
+    lock_passwd: false
+    passwd: ${var.password_hash}
+%{endif~}
     ssh_authorized_keys:
 %{for key in var.ssh_authorized_keys~}
       - ${key}
 %{endfor~}
+%{if var.password_hash != null~}
+
+ssh_pwauth: true
+%{endif~}
 
 package_update: true
 package_upgrade: true
