@@ -28,6 +28,7 @@ CF_ORIGIN_CERT=""
 CF_ORIGIN_KEY=""
 CF_ORIGIN_CERT_FILE=""
 CF_ORIGIN_KEY_FILE=""
+HTTP_PROVIDER_URL=""
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -40,6 +41,7 @@ while [[ $# -gt 0 ]]; do
         --cf-origin-key) CF_ORIGIN_KEY="$2"; shift 2 ;;
         --cf-origin-cert-file) CF_ORIGIN_CERT_FILE="$2"; shift 2 ;;
         --cf-origin-key-file) CF_ORIGIN_KEY_FILE="$2"; shift 2 ;;
+        --http-provider-url) HTTP_PROVIDER_URL="$2"; shift 2 ;;
         *) log_error "Unknown option: $1"; exit 1 ;;
     esac
 done
@@ -143,6 +145,16 @@ providers:
     directory: $TRAEFIK_CONFIG_DIR/dynamic
     watch: true
 EOF
+
+# Add HTTP provider if URL is provided
+if [[ -n "$HTTP_PROVIDER_URL" ]]; then
+    log_info "Adding HTTP provider: $HTTP_PROVIDER_URL"
+    cat >> "$TRAEFIK_CONFIG_DIR/traefik.yml" << EOF
+  http:
+    endpoint: "$HTTP_PROVIDER_URL"
+    pollInterval: "5s"
+EOF
+fi
 
 # Create default TLS configuration
 log_info "Setting up TLS..."

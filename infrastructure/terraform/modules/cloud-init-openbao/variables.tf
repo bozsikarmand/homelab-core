@@ -15,6 +15,13 @@ variable "ssh_authorized_keys" {
   type        = list(string)
 }
 
+variable "password_hash" {
+  description = "Hashed password for console login (optional)"
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
 variable "os_type" {
   description = "Operating system type (oracle, almalinux, rocky)"
   type        = string

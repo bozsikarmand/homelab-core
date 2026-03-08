@@ -94,6 +94,13 @@ variable "bastion_private_key_path" {
   default     = null
 }
 
+# HTTP provider (orchestrator API)
+variable "http_provider_url" {
+  description = "URL for Traefik HTTP provider (orchestrator API endpoint)"
+  type        = string
+  default     = ""
+}
+
 # WARP access configuration
 variable "warp_access_enabled" {
   description = "Enable direct HTTPS access via Cloudflare WARP (binds to all interfaces instead of localhost only)"
