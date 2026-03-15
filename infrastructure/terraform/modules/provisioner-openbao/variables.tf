@@ -98,3 +98,27 @@ variable "enable_tls" {
   type        = bool
   default     = true
 }
+
+variable "enable_database_engine" {
+  description = "Enable Database secret engine for dynamic credential generation"
+  type        = bool
+  default     = true
+}
+
+variable "enable_audit_log" {
+  description = "Enable audit logging of all API requests"
+  type        = bool
+  default     = true
+}
+
+variable "shamir_shares" {
+  description = "Number of Shamir unseal key shares (enterprise: 5)"
+  type        = number
+  default     = 1
+}
+
+variable "shamir_threshold" {
+  description = "Number of shares required to unseal (enterprise: 3)"
+  type        = number
+  default     = 1
+}
