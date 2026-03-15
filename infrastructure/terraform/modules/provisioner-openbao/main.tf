@@ -107,7 +107,7 @@ resource "null_resource" "configure_openbao" {
 
   provisioner "remote-exec" {
     inline = [
-      "/tmp/openbao-scripts/configure-openbao.sh --kv-path '${var.kv_mount_path}' --approle-name '${var.approle_name}' --openbao-host '${var.ssh_host}' --enable-tls '${var.enable_tls}' --enable-database-engine '${var.enable_database_engine}' --enable-audit-log '${var.enable_audit_log}' --shamir-shares '${var.shamir_shares}' --shamir-threshold '${var.shamir_threshold}' ${local.admin_password_b64 != "" ? "--admin-password-b64 '${local.admin_password_b64}'" : ""} ${var.allowed_ips != "" ? "--allowed-ips '${var.allowed_ips}'" : ""}",
+      "/tmp/openbao-scripts/configure-openbao.sh --kv-path '${var.kv_mount_path}' --approle-name '${var.approle_name}' --openbao-host '${var.ssh_host}' --enable-tls '${var.enable_tls}' --enable-database-engine '${var.enable_database_engine}' --enable-audit-log '${var.enable_audit_log}' --shamir-shares '${var.shamir_shares}' --shamir-threshold '${var.shamir_threshold}' --openbao-version '${var.openbao_version}' ${local.admin_password_b64 != "" ? "--admin-password-b64 '${local.admin_password_b64}'" : ""} ${var.allowed_ips != "" ? "--allowed-ips '${var.allowed_ips}'" : ""}",
     ]
   }
 }
