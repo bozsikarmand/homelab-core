@@ -14,6 +14,7 @@ ENABLE_DATABASE_ENGINE="false"
 ENABLE_AUDIT_LOG="true"
 SHAMIR_SHARES="1"
 SHAMIR_THRESHOLD="1"
+OPENBAO_VERSION="2.1.0"
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -29,6 +30,7 @@ while [[ $# -gt 0 ]]; do
     --enable-audit-log) ENABLE_AUDIT_LOG="$2"; shift 2 ;;
     --shamir-shares) SHAMIR_SHARES="$2"; shift 2 ;;
     --shamir-threshold) SHAMIR_THRESHOLD="$2"; shift 2 ;;
+    --openbao-version) OPENBAO_VERSION="$2"; shift 2 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -378,7 +380,7 @@ ExecStart=/usr/bin/podman run --name openbao \\
   -v /opt/openbao/certs:/openbao/certs:z \\
   --cap-add=IPC_LOCK \\
   --entrypoint bao \\
-  docker.io/openbao/openbao:2.4.4 server -config=/openbao/config/config.hcl
+  docker.io/openbao/openbao:${OPENBAO_VERSION} server -config=/openbao/config/config.hcl
 
 ExecStop=/usr/bin/podman stop openbao
 

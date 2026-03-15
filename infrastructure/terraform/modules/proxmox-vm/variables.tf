@@ -69,7 +69,7 @@ variable "cloud_image_urls" {
     }
     oracle = {
       "9"  = "https://yum.oracle.com/templates/OracleLinux/OL9/u6/x86_64/OL9U6_x86_64-kvm-b265.qcow2"
-      "10" = "https://yum.oracle.com/templates/OracleLinux/OL10/u0/x86_64/OL10U0_x86_64-kvm-b108.qcow2"
+      "10" = "https://yum.oracle.com/templates/OracleLinux/OL10/u1/x86_64/OL10U1_x86_64-kvm-b270.qcow2"
     }
   }
 }
