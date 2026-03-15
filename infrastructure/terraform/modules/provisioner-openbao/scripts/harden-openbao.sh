@@ -4,10 +4,19 @@ set -euo pipefail
 # OpenBao Security Hardening Script
 # Usage: ./harden-openbao.sh --admin-password <password> [--allowed-ips <ip1,ip2,...>]
 
+# Validate IPv4 address (with optional CIDR)
+validate_ip() {
+  local ip="${1%/*}"
+  if ! [[ "$ip" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+    echo "ERROR: Invalid IP address: $1" >&2
+    exit 1
+  fi
+}
+
 ADMIN_USER="admin"
 ADMIN_PASSWORD=""
 ALLOWED_IPS=""
-OPENBAO_HOST="192.168.100.20"
+OPENBAO_HOST=""
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -22,6 +31,12 @@ if [[ -z "$ADMIN_PASSWORD" ]]; then
   echo "Usage: $0 --admin-password <password> [--allowed-ips <ip1,ip2,...>]"
   exit 1
 fi
+
+# Default host IP
+if [[ -z "$OPENBAO_HOST" ]]; then
+  OPENBAO_HOST="$(hostname -I | awk '{print $1}')"
+fi
+validate_ip "$OPENBAO_HOST"
 
 CREDS_DIR="$HOME/.openbao"
 export BAO_ADDR="http://127.0.0.1:8200"
