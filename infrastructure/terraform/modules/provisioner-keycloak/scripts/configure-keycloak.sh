@@ -19,9 +19,23 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Validate identifier (alphanumeric, hyphen, underscore only)
+validate_identifier() {
+  if ! [[ "$1" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+    echo "ERROR: Invalid identifier: $1 (only alphanumeric, hyphen, underscore allowed)" >&2
+    exit 1
+  fi
+}
+
 if [[ -z "$REALM" || -z "$ADMIN_PASSWORD" ]]; then
   echo "Usage: $0 --realm <realm> --admin-password <password> [--client-id <client>] [--redirect-uris <uris>]"
   exit 1
+fi
+
+validate_identifier "$REALM"
+validate_identifier "$ADMIN_USER"
+if [[ -n "$CLIENT_ID" ]]; then
+  validate_identifier "$CLIENT_ID"
 fi
 
 echo "Configuring Keycloak realm: ${REALM}..."

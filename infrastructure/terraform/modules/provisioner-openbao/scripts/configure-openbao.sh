@@ -1,6 +1,15 @@
 #!/bin/bash
 set -euo pipefail
 
+# Validate IPv4 address (with optional CIDR)
+validate_ip() {
+  local ip="${1%/*}"  # strip CIDR suffix
+  if ! [[ "$ip" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+    echo "ERROR: Invalid IP address: $1" >&2
+    exit 1
+  fi
+}
+
 # Parse arguments
 KV_PATH="secret"
 APPROLE_NAME="provisioner"
@@ -37,13 +46,19 @@ done
 
 # Decode base64 password if provided
 if [[ -n "$ADMIN_PASSWORD_B64" ]]; then
-  ADMIN_PASSWORD=$(echo "$ADMIN_PASSWORD_B64" | base64 -d)
+  ADMIN_PASSWORD=$(echo "$ADMIN_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+    echo "ERROR: Failed to decode base64 password" >&2; exit 1
+  }
+  if [[ -z "$ADMIN_PASSWORD" ]]; then
+    echo "ERROR: Decoded password is empty" >&2; exit 1
+  fi
 fi
 
 # Get host IP if not specified
 if [[ -z "$OPENBAO_HOST" ]]; then
-  OPENBAO_HOST=$(hostname -I | awk '{print $1}')
+  OPENBAO_HOST="$(hostname -I | awk '{print $1}')"
 fi
+validate_ip "$OPENBAO_HOST"
 
 export BAO_ADDR="http://127.0.0.1:8200"
 
@@ -307,12 +322,14 @@ if [[ -n "$ALLOWED_IPS" ]]; then
   # Always allow localhost
   sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="127.0.0.1" port port="8200" protocol="tcp" accept' 2>/dev/null || true
 
-  # Add allowed IPs
+  # Add allowed IPs (validated)
   IFS=',' read -ra IPS <<< "$ALLOWED_IPS"
   for ip in "${IPS[@]}"; do
     ip=$(echo "$ip" | xargs)  # trim whitespace
+    [[ -z "$ip" ]] && continue
+    validate_ip "$ip"
     echo "  Allowing IP: $ip"
-    sudo firewall-cmd --permanent --add-rich-rule="rule family=\"ipv4\" source address=\"$ip\" port port=\"8200\" protocol=\"tcp\" accept" 2>/dev/null || true
+    sudo firewall-cmd --permanent --add-rich-rule="rule family=\"ipv4\" source address=\"${ip}\" port port=\"8200\" protocol=\"tcp\" accept" 2>/dev/null || true
   done
 
   sudo firewall-cmd --reload
