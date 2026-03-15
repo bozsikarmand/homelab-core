@@ -10,6 +10,10 @@ ADMIN_PASSWORD_B64=""
 ALLOWED_IPS=""
 OPENBAO_HOST=""
 ENABLE_TLS="true"
+ENABLE_DATABASE_ENGINE="false"
+ENABLE_AUDIT_LOG="true"
+SHAMIR_SHARES="1"
+SHAMIR_THRESHOLD="1"
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -21,6 +25,10 @@ while [[ $# -gt 0 ]]; do
     --allowed-ips) ALLOWED_IPS="$2"; shift 2 ;;
     --openbao-host) OPENBAO_HOST="$2"; shift 2 ;;
     --enable-tls) ENABLE_TLS="$2"; shift 2 ;;
+    --enable-database-engine) ENABLE_DATABASE_ENGINE="$2"; shift 2 ;;
+    --enable-audit-log) ENABLE_AUDIT_LOG="$2"; shift 2 ;;
+    --shamir-shares) SHAMIR_SHARES="$2"; shift 2 ;;
+    --shamir-threshold) SHAMIR_THRESHOLD="$2"; shift 2 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -65,22 +73,25 @@ INIT_STATUS=$(curl -s "${BAO_ADDR}/v1/sys/init" | jq -r '.initialized')
 if [[ "$INIT_STATUS" == "false" ]]; then
   echo "Initializing OpenBao..."
 
-  # Initialize with 1 key share (for simplicity)
+  # Initialize with configurable Shamir shares (enterprise: 5 shares, 3 threshold)
+  echo "Shamir config: ${SHAMIR_SHARES} shares, ${SHAMIR_THRESHOLD} threshold"
   INIT_OUTPUT=$(curl -s -X PUT "${BAO_ADDR}/v1/sys/init" \
     -H "Content-Type: application/json" \
-    -d '{"secret_shares": 1, "secret_threshold": 1}')
+    -d "{\"secret_shares\": ${SHAMIR_SHARES}, \"secret_threshold\": ${SHAMIR_THRESHOLD}}")
 
   # Save init output
   echo "$INIT_OUTPUT" > "$CREDS_DIR/init-output.json"
   chmod 600 "$CREDS_DIR/init-output.json"
 
   ROOT_TOKEN=$(echo "$INIT_OUTPUT" | jq -r '.root_token')
-  UNSEAL_KEY=$(echo "$INIT_OUTPUT" | jq -r '.keys[0]')
 
-  echo "Unsealing OpenBao..."
-  curl -s -X PUT "${BAO_ADDR}/v1/sys/unseal" \
-    -H "Content-Type: application/json" \
-    -d "{\"key\": \"${UNSEAL_KEY}\"}"
+  echo "Unsealing OpenBao (${SHAMIR_THRESHOLD} of ${SHAMIR_SHARES} keys)..."
+  for i in $(seq 0 $((SHAMIR_THRESHOLD - 1))); do
+    UNSEAL_KEY=$(echo "$INIT_OUTPUT" | jq -r ".keys[$i]")
+    curl -s -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+      -H "Content-Type: application/json" \
+      -d "{\"key\": \"${UNSEAL_KEY}\"}"
+  done
 else
   echo "OpenBao already initialized"
 
@@ -114,6 +125,26 @@ curl -s -X POST "${BAO_ADDR}/v1/sys/mounts/${KV_PATH}" \
   -H "Content-Type: application/json" \
   -d '{"type": "kv", "options": {"version": "2"}}' || true
 
+# Enable Database secret engine (if requested)
+if [[ "$ENABLE_DATABASE_ENGINE" == "true" ]]; then
+  echo "Enabling Database secret engine..."
+  curl -s -X POST "${BAO_ADDR}/v1/sys/mounts/database" \
+    -H "X-Vault-Token: ${BAO_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{"type": "database"}' || true
+  echo "Database secret engine enabled."
+fi
+
+# Enable audit logging
+if [[ "$ENABLE_AUDIT_LOG" == "true" ]]; then
+  echo "Enabling audit logging..."
+  curl -s -X PUT "${BAO_ADDR}/v1/sys/audit/file" \
+    -H "X-Vault-Token: ${BAO_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{"type": "file", "options": {"file_path": "/openbao/logs/audit.log", "log_raw": false}}' || true
+  echo "Audit logging enabled."
+fi
+
 # Enable AppRole auth
 echo "Enabling AppRole auth..."
 curl -s -X POST "${BAO_ADDR}/v1/sys/auth/approle" \
@@ -123,6 +154,33 @@ curl -s -X POST "${BAO_ADDR}/v1/sys/auth/approle" \
 
 # Create policy for secrets access
 echo "Creating policy..."
+
+DB_POLICY=""
+if [[ "$ENABLE_DATABASE_ENGINE" == "true" ]]; then
+  DB_POLICY=$(cat << 'DBEOF'
+
+path "database/config/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "database/roles/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "database/creds/*" {
+  capabilities = ["read"]
+}
+path "database/rotate-root/*" {
+  capabilities = ["create", "update"]
+}
+path "sys/leases/revoke" {
+  capabilities = ["update"]
+}
+path "sys/leases/renew" {
+  capabilities = ["update"]
+}
+DBEOF
+  )
+fi
+
 POLICY_HCL=$(cat << EOF
 path "${KV_PATH}/*" {
   capabilities = ["create", "read", "update", "delete", "list"]
@@ -133,6 +191,7 @@ path "${KV_PATH}/data/*" {
 path "${KV_PATH}/metadata/*" {
   capabilities = ["list", "read", "delete"]
 }
+${DB_POLICY}
 EOF
 )
 
@@ -348,11 +407,14 @@ SEALED=$(curl -sk "${BAO_ADDR}/v1/sys/seal-status" 2>/dev/null | jq -r '.sealed'
 
 if [[ "$SEALED" == "true" ]]; then
   if [[ -f "$CREDS_DIR/init-output.json" ]]; then
-    UNSEAL_KEY=$(jq -r '.keys[0]' "$CREDS_DIR/init-output.json")
     echo "Unsealing OpenBao..."
-    curl -sk -X PUT "${BAO_ADDR}/v1/sys/unseal" \
-      -H "Content-Type: application/json" \
-      -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
+    THRESHOLD=$(jq -r '.keys_threshold // 1' "$CREDS_DIR/init-output.json" 2>/dev/null || echo "1")
+    for i in $(seq 0 $((THRESHOLD - 1))); do
+      UNSEAL_KEY=$(jq -r ".keys[$i]" "$CREDS_DIR/init-output.json")
+      curl -sk -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+        -H "Content-Type: application/json" \
+        -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
+    done
     echo "OpenBao unsealed."
   else
     echo "ERROR: Cannot find unseal key at $CREDS_DIR/init-output.json"
