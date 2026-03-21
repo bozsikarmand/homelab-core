@@ -35,7 +35,7 @@ variable "tags" {
 variable "os_type" {
   description = "Operating system type: almalinux, rocky, oracle"
   type        = string
-  default     = "almalinux"
+  default     = "oracle"
 
   validation {
     condition     = contains(["almalinux", "rocky", "oracle"], var.os_type)
@@ -46,7 +46,7 @@ variable "os_type" {
 variable "os_version" {
   description = "Operating system version: 9, 10"
   type        = string
-  default     = "10"
+  default     = "9"
 
   validation {
     condition     = contains(["9", "10"], var.os_version)
