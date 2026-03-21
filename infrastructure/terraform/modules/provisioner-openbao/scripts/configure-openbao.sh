@@ -60,12 +60,14 @@ if [[ -z "$OPENBAO_HOST" ]]; then
 fi
 validate_ip "$OPENBAO_HOST"
 
-export BAO_ADDR="http://127.0.0.1:8200"
+export BAO_ADDR="https://127.0.0.1:8200"
+# Use -k for self-signed cert on localhost
+export CURL_OPTS="-sk"
 
 # Wait for OpenBao to be ready
 echo "Waiting for OpenBao to be ready..."
 for i in {1..30}; do
-  if curl -s --max-time 2 "${BAO_ADDR}/v1/sys/health" >/dev/null 2>&1; then
+  if curl $CURL_OPTS --max-time 2 "${BAO_ADDR}/v1/sys/health" >/dev/null 2>&1; then
     echo "OpenBao is ready!"
     break
   fi
@@ -85,27 +87,29 @@ mkdir -p "$CREDS_DIR"
 chmod 700 "$CREDS_DIR"
 
 # Check if already initialized
-INIT_STATUS=$(curl -s "${BAO_ADDR}/v1/sys/init" | jq -r '.initialized')
+INIT_STATUS=$(curl $CURL_OPTS "${BAO_ADDR}/v1/sys/init" | jq -r '.initialized')
 
 if [[ "$INIT_STATUS" == "false" ]]; then
   echo "Initializing OpenBao..."
 
   # Initialize with configurable Shamir shares (enterprise: 5 shares, 3 threshold)
   echo "Shamir config: ${SHAMIR_SHARES} shares, ${SHAMIR_THRESHOLD} threshold"
-  INIT_OUTPUT=$(curl -s -X PUT "${BAO_ADDR}/v1/sys/init" \
+  INIT_OUTPUT=$(curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/init" \
     -H "Content-Type: application/json" \
     -d "{\"secret_shares\": ${SHAMIR_SHARES}, \"secret_threshold\": ${SHAMIR_THRESHOLD}}")
 
-  # Save init output
+  # Save init output (restricted permissions — contains root token and unseal keys)
   echo "$INIT_OUTPUT" > "$CREDS_DIR/init-output.json"
   chmod 600 "$CREDS_DIR/init-output.json"
+  echo "WARNING: Root token and unseal keys stored in $CREDS_DIR/init-output.json"
+  echo "         Consider revoking the root token after setup: bao token revoke <root_token>"
 
   ROOT_TOKEN=$(echo "$INIT_OUTPUT" | jq -r '.root_token')
 
   echo "Unsealing OpenBao (${SHAMIR_THRESHOLD} of ${SHAMIR_SHARES} keys)..."
   for i in $(seq 0 $((SHAMIR_THRESHOLD - 1))); do
     UNSEAL_KEY=$(echo "$INIT_OUTPUT" | jq -r ".keys[$i]")
-    curl -s -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+    curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/unseal" \
       -H "Content-Type: application/json" \
       -d "{\"key\": \"${UNSEAL_KEY}\"}"
   done
@@ -117,10 +121,10 @@ else
     UNSEAL_KEY=$(jq -r '.keys[0]' "$CREDS_DIR/init-output.json")
 
     # Check if sealed
-    SEALED=$(curl -s "${BAO_ADDR}/v1/sys/seal-status" | jq -r '.sealed')
+    SEALED=$(curl $CURL_OPTS "${BAO_ADDR}/v1/sys/seal-status" | jq -r '.sealed')
     if [[ "$SEALED" == "true" ]]; then
       echo "Unsealing OpenBao..."
-      curl -s -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+      curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/unseal" \
         -H "Content-Type: application/json" \
         -d "{\"key\": \"${UNSEAL_KEY}\"}"
     fi
@@ -137,7 +141,7 @@ sleep 5
 
 # Enable KV v2 secrets engine
 echo "Enabling KV v2 secrets engine at ${KV_PATH}..."
-curl -s -X POST "${BAO_ADDR}/v1/sys/mounts/${KV_PATH}" \
+curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/sys/mounts/${KV_PATH}" \
   -H "X-Vault-Token: ${BAO_TOKEN}" \
   -H "Content-Type: application/json" \
   -d '{"type": "kv", "options": {"version": "2"}}' || true
@@ -145,7 +149,7 @@ curl -s -X POST "${BAO_ADDR}/v1/sys/mounts/${KV_PATH}" \
 # Enable Database secret engine (if requested)
 if [[ "$ENABLE_DATABASE_ENGINE" == "true" ]]; then
   echo "Enabling Database secret engine..."
-  curl -s -X POST "${BAO_ADDR}/v1/sys/mounts/database" \
+  curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/sys/mounts/database" \
     -H "X-Vault-Token: ${BAO_TOKEN}" \
     -H "Content-Type: application/json" \
     -d '{"type": "database"}' || true
@@ -155,7 +159,7 @@ fi
 # Enable audit logging
 if [[ "$ENABLE_AUDIT_LOG" == "true" ]]; then
   echo "Enabling audit logging..."
-  curl -s -X PUT "${BAO_ADDR}/v1/sys/audit/file" \
+  curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/audit/file" \
     -H "X-Vault-Token: ${BAO_TOKEN}" \
     -H "Content-Type: application/json" \
     -d '{"type": "file", "options": {"file_path": "/openbao/logs/audit.log", "log_raw": false}}' || true
@@ -164,7 +168,7 @@ fi
 
 # Enable AppRole auth
 echo "Enabling AppRole auth..."
-curl -s -X POST "${BAO_ADDR}/v1/sys/auth/approle" \
+curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/sys/auth/approle" \
   -H "X-Vault-Token: ${BAO_TOKEN}" \
   -H "Content-Type: application/json" \
   -d '{"type": "approle"}' || true
@@ -212,24 +216,24 @@ ${DB_POLICY}
 EOF
 )
 
-curl -s -X PUT "${BAO_ADDR}/v1/sys/policies/acl/${APPROLE_NAME}-policy" \
+curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/policies/acl/${APPROLE_NAME}-policy" \
   -H "X-Vault-Token: ${BAO_TOKEN}" \
   -H "Content-Type: application/json" \
   -d "{\"policy\": $(echo "$POLICY_HCL" | jq -Rs .)}"
 
 # Create AppRole
 echo "Creating AppRole: ${APPROLE_NAME}..."
-curl -s -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
+curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
   -H "X-Vault-Token: ${BAO_TOKEN}" \
   -H "Content-Type: application/json" \
   -d "{\"policies\": [\"${APPROLE_NAME}-policy\"], \"token_ttl\": \"1h\", \"token_max_ttl\": \"4h\"}"
 
 # Get Role ID
-ROLE_ID=$(curl -s "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/role-id" \
+ROLE_ID=$(curl $CURL_OPTS "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/role-id" \
   -H "X-Vault-Token: ${BAO_TOKEN}" | jq -r '.data.role_id')
 
 # Generate Secret ID
-SECRET_ID=$(curl -s -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/secret-id" \
+SECRET_ID=$(curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/secret-id" \
   -H "X-Vault-Token: ${BAO_TOKEN}" | jq -r '.data.secret_id')
 
 # Save AppRole credentials
@@ -253,7 +257,7 @@ if [[ -n "$ADMIN_PASSWORD" ]]; then
   echo "=== Setting up admin user ==="
 
   # Enable userpass auth if not already enabled
-  curl -s -X POST "${BAO_ADDR}/v1/sys/auth/userpass" \
+  curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/sys/auth/userpass" \
     -H "X-Vault-Token: ${BAO_TOKEN}" \
     -H "Content-Type: application/json" \
     -d '{"type": "userpass"}' 2>/dev/null || true
@@ -293,13 +297,13 @@ path "sys/seal-status" {
 ADMINPOLICYEOF
 )
 
-  curl -s -X PUT "${BAO_ADDR}/v1/sys/policies/acl/admin" \
+  curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/policies/acl/admin" \
     -H "X-Vault-Token: ${BAO_TOKEN}" \
     -H "Content-Type: application/json" \
     -d "{\"policy\": $(echo "$ADMIN_POLICY" | jq -Rs .)}"
 
   # Create admin user (use jq to properly escape password with special characters)
-  curl -s -X POST "${BAO_ADDR}/v1/auth/userpass/users/admin" \
+  curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/userpass/users/admin" \
     -H "X-Vault-Token: ${BAO_TOKEN}" \
     -H "Content-Type: application/json" \
     -d "$(jq -n --arg pw "$ADMIN_PASSWORD" '{"password": $pw, "policies": ["admin"]}')"
@@ -346,7 +350,7 @@ if [[ "$ENABLE_TLS" == "true" ]]; then
 
   # Generate private key and self-signed certificate
   openssl genrsa -out "$CERT_DIR/openbao.key" 4096 2>/dev/null
-  openssl req -new -x509 -days 3650 -key "$CERT_DIR/openbao.key" \
+  openssl req -new -x509 -days 365 -key "$CERT_DIR/openbao.key" \
     -out "$CERT_DIR/openbao.crt" \
     -subj "/CN=openbao/O=Homelab/C=HU" \
     -addext "subjectAltName=DNS:openbao,DNS:localhost,DNS:homelab-openbao,IP:127.0.0.1,IP:${OPENBAO_HOST}" 2>/dev/null

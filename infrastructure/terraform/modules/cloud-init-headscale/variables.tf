@@ -36,7 +36,7 @@ variable "password_hash" {
 variable "os_type" {
   description = "Operating system type: almalinux, rocky, oracle"
   type        = string
-  default     = "almalinux"
+  default     = "oracle"
 }
 
 variable "ntp_servers" {

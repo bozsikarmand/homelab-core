@@ -24,7 +24,7 @@ variable "ssh_port" {
 variable "traefik_version" {
   description = "Traefik version"
   type        = string
-  default     = "3.2.3"
+  default     = "3.6.11"
 }
 
 variable "traefik_config_dir" {

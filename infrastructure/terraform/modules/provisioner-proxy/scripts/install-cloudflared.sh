@@ -64,7 +64,7 @@ dnf install -y cloudflared || {
     esac
     log_info "Trying fallback: direct download..."
     CLOUDFLARED_URL="https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${CLOUDFLARED_ARCH}.rpm"
-    wget --progress=bar:force -O /tmp/cloudflared.rpm "$CLOUDFLARED_URL"
+    curl -fSL -o /tmp/cloudflared.rpm "$CLOUDFLARED_URL"
     dnf install -y /tmp/cloudflared.rpm
 }
 
@@ -77,31 +77,53 @@ CLOUDFLARED_VERSION=$(cloudflared --version 2>&1 | head -1)
 log_info "Installed: $CLOUDFLARED_VERSION"
 
 log_info "Configuring Cloudflare Tunnel service..."
-cloudflared service install "$TUNNEL_TOKEN"
 
-systemctl enable cloudflared
-systemctl start cloudflared
+# Create systemd unit manually instead of `cloudflared service install` which
+# calls `systemctl enable --now` internally and times out on OL9 (Type=notify).
+cat > /etc/systemd/system/cloudflared.service << SVCEOF
+[Unit]
+Description=cloudflared
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+TimeoutStartSec=0
+Type=notify
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run --token ${TUNNEL_TOKEN}
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+SVCEOF
+
+systemctl daemon-reload
+systemctl enable cloudflared 2>/dev/null || true
+systemctl start --no-block cloudflared 2>/dev/null || true
 
 log_info "Waiting for tunnel connection..."
 sleep 5
 
 for i in {1..12}; do
-    if systemctl is-active --quiet cloudflared; then
-        if journalctl -u cloudflared --since "1 minute ago" | grep -q "Registered tunnel connection"; then
+    if pgrep -x cloudflared > /dev/null; then
+        if journalctl -u cloudflared --since "2 minutes ago" --no-pager 2>/dev/null | grep -q "Registered tunnel connection"; then
             log_success "Cloudflare Tunnel connected!"
             break
         fi
+        log_info "cloudflared process running, waiting for tunnel registration... ($i/12)"
+    else
+        log_warn "cloudflared not running, attempting restart..."
+        systemctl restart cloudflared 2>/dev/null || true
     fi
     sleep 5
 done
 
-if systemctl is-active --quiet cloudflared; then
-    log_success "cloudflared service is running"
-    log_info "Recent tunnel logs:"
-    journalctl -u cloudflared --since "2 minutes ago" --no-pager | tail -10
+if pgrep -x cloudflared > /dev/null; then
+    log_success "cloudflared is running"
+    journalctl -u cloudflared --since "2 minutes ago" --no-pager 2>/dev/null | tail -10 || true
 else
-    log_error "cloudflared service failed to start"
-    journalctl -u cloudflared -n 30
+    log_error "cloudflared failed to start"
+    journalctl -u cloudflared -n 30 --no-pager 2>/dev/null || true
     exit 1
 fi
 

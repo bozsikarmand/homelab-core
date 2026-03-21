@@ -90,7 +90,7 @@ mkdir -p "$CERT_DIR"
 openssl genrsa -out "$CERT_DIR/openbao.key" 4096
 
 # Generate self-signed certificate
-openssl req -new -x509 -days 3650 -key "$CERT_DIR/openbao.key" \
+openssl req -new -x509 -days 365 -key "$CERT_DIR/openbao.key" \
   -out "$CERT_DIR/openbao.crt" \
   -subj "/CN=openbao/O=Homelab/C=HU" \
   -addext "subjectAltName=DNS:openbao,DNS:localhost,DNS:homelab-openbao,IP:127.0.0.1,IP:$OPENBAO_HOST"

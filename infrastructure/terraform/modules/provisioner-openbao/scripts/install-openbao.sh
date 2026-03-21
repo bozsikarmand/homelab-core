@@ -33,16 +33,29 @@ fi
 
 echo "Installing OpenBao ${VERSION} via Podman..."
 
-# Create config directory
-mkdir -p /opt/openbao/config /opt/openbao/data /opt/openbao/logs
+# Extract host IP from API_ADDR for certificate SAN
+OPENBAO_HOST=$(echo "$API_ADDR" | sed -E 's|https?://||; s|:[0-9]+$||')
 
-# Create configuration file
+# Create config directory
+mkdir -p /opt/openbao/config /opt/openbao/data /opt/openbao/logs /opt/openbao/certs
+
+# Generate bootstrap self-signed TLS certificate
+openssl genrsa -out /opt/openbao/certs/openbao.key 4096 2>/dev/null
+openssl req -new -x509 -days 365 -key /opt/openbao/certs/openbao.key \
+  -out /opt/openbao/certs/openbao.crt \
+  -subj "/CN=openbao/O=Homelab/C=HU" \
+  -addext "subjectAltName=DNS:openbao,DNS:localhost,DNS:homelab-openbao,IP:127.0.0.1,IP:${OPENBAO_HOST}" 2>/dev/null
+chmod 600 /opt/openbao/certs/openbao.key
+echo "Generated bootstrap TLS certificate for ${OPENBAO_HOST}"
+
+# Create configuration file — TLS enabled from the start
 cat > /opt/openbao/config/config.hcl << EOF
 ui = ${ENABLE_UI}
 
 listener "tcp" {
-  address     = "0.0.0.0:8200"
-  tls_disable = true
+  address       = "0.0.0.0:8200"
+  tls_cert_file = "/openbao/certs/openbao.crt"
+  tls_key_file  = "/openbao/certs/openbao.key"
 }
 
 api_addr     = "${API_ADDR}"
@@ -77,6 +90,7 @@ ExecStart=/usr/bin/podman run --name openbao \
   -v /opt/openbao/config:/openbao/config:z \
   -v /opt/openbao/data:/openbao/data:z \
   -v /opt/openbao/logs:/openbao/logs:z \
+  -v /opt/openbao/certs:/openbao/certs:z \
   --cap-add=IPC_LOCK \
   --entrypoint bao \
   docker.io/openbao/openbao:${VERSION} server -config=/openbao/config/config.hcl
@@ -94,24 +108,24 @@ cat > ~/.local/bin/openbao-unseal.sh << 'UNSEALEOF'
 set -euo pipefail
 
 CREDS_DIR="$HOME/.openbao"
-BAO_ADDR="http://127.0.0.1:8200"
+BAO_ADDR="https://127.0.0.1:8200"
 
 # Wait for OpenBao to be ready
 for i in {1..30}; do
-  if curl -s --max-time 2 "${BAO_ADDR}/v1/sys/health" >/dev/null 2>&1; then
+  if curl -sk --max-time 2 "${BAO_ADDR}/v1/sys/health" >/dev/null 2>&1; then
     break
   fi
   sleep 2
 done
 
 # Check if sealed
-SEALED=$(curl -s "${BAO_ADDR}/v1/sys/seal-status" 2>/dev/null | jq -r '.sealed' 2>/dev/null || echo "unknown")
+SEALED=$(curl -sk "${BAO_ADDR}/v1/sys/seal-status" 2>/dev/null | jq -r '.sealed' 2>/dev/null || echo "unknown")
 
 if [[ "$SEALED" == "true" ]]; then
   if [[ -f "$CREDS_DIR/init-output.json" ]]; then
     UNSEAL_KEY=$(jq -r '.keys[0]' "$CREDS_DIR/init-output.json")
     echo "Unsealing OpenBao..."
-    curl -s -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+    curl -sk -X PUT "${BAO_ADDR}/v1/sys/unseal" \
       -H "Content-Type: application/json" \
       -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
     echo "OpenBao unsealed."
@@ -162,7 +176,7 @@ systemctl --user status openbao --no-pager || true
 # Wait for OpenBao to start
 echo "Waiting for OpenBao to start..."
 for i in {1..30}; do
-  if curl -s --max-time 2 "http://127.0.0.1:8200/v1/sys/health" >/dev/null 2>&1; then
+  if curl -sk --max-time 2 "https://127.0.0.1:8200/v1/sys/health" >/dev/null 2>&1; then
     echo "OpenBao is running!"
     exit 0
   fi

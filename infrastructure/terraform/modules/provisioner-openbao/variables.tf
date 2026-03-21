@@ -46,7 +46,7 @@ variable "cluster_addr" {
 variable "openbao_version" {
   description = "OpenBao version"
   type        = string
-  default     = "2.1.0"
+  default     = "2.5.1"
 }
 
 variable "storage_backend" {
@@ -112,13 +112,13 @@ variable "enable_audit_log" {
 }
 
 variable "shamir_shares" {
-  description = "Number of Shamir unseal key shares (enterprise: 5)"
+  description = "Number of Shamir unseal key shares. Use 1 for single-operator homelab, 3-5 for shared environments."
   type        = number
-  default     = 1
+  default     = 3
 }
 
 variable "shamir_threshold" {
-  description = "Number of shares required to unseal (enterprise: 3)"
+  description = "Number of shares required to unseal. Must be <= shamir_shares."
   type        = number
-  default     = 1
+  default     = 2
 }
