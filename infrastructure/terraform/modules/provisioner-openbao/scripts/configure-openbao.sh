@@ -21,8 +21,8 @@ OPENBAO_HOST=""
 ENABLE_TLS="true"
 ENABLE_DATABASE_ENGINE="false"
 ENABLE_AUDIT_LOG="true"
-SHAMIR_SHARES="1"
-SHAMIR_THRESHOLD="1"
+SHAMIR_SHARES="3"
+SHAMIR_THRESHOLD="2"
 OPENBAO_VERSION="2.1.0"
 
 while [[ $# -gt 0 ]]; do
@@ -109,24 +109,29 @@ if [[ "$INIT_STATUS" == "false" ]]; then
   echo "Unsealing OpenBao (${SHAMIR_THRESHOLD} of ${SHAMIR_SHARES} keys)..."
   for i in $(seq 0 $((SHAMIR_THRESHOLD - 1))); do
     UNSEAL_KEY=$(echo "$INIT_OUTPUT" | jq -r ".keys[$i]")
-    curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+    UNSEAL_RESULT=$(curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/unseal" \
       -H "Content-Type: application/json" \
-      -d "{\"key\": \"${UNSEAL_KEY}\"}"
+      -d "{\"key\": \"${UNSEAL_KEY}\"}")
+    echo "  Key $((i+1))/${SHAMIR_THRESHOLD}: sealed=$(echo "$UNSEAL_RESULT" | jq -r '.sealed')"
   done
 else
   echo "OpenBao already initialized"
 
   if [[ -f "$CREDS_DIR/init-output.json" ]]; then
     ROOT_TOKEN=$(jq -r '.root_token' "$CREDS_DIR/init-output.json")
-    UNSEAL_KEY=$(jq -r '.keys[0]' "$CREDS_DIR/init-output.json")
 
-    # Check if sealed
+    # Check if sealed — unseal with threshold number of keys
     SEALED=$(curl $CURL_OPTS "${BAO_ADDR}/v1/sys/seal-status" | jq -r '.sealed')
     if [[ "$SEALED" == "true" ]]; then
-      echo "Unsealing OpenBao..."
-      curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/unseal" \
-        -H "Content-Type: application/json" \
-        -d "{\"key\": \"${UNSEAL_KEY}\"}"
+      THRESHOLD=$(jq -r '.keys_threshold // 2' "$CREDS_DIR/init-output.json")
+      echo "Unsealing OpenBao (${THRESHOLD} keys)..."
+      for i in $(seq 0 $((THRESHOLD - 1))); do
+        UNSEAL_KEY=$(jq -r ".keys[$i]" "$CREDS_DIR/init-output.json")
+        UNSEAL_RESULT=$(curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+          -H "Content-Type: application/json" \
+          -d "{\"key\": \"${UNSEAL_KEY}\"}")
+        echo "  Key $((i+1))/${THRESHOLD}: sealed=$(echo "$UNSEAL_RESULT" | jq -r '.sealed')"
+      done
     fi
   else
     echo "ERROR: Cannot find init-output.json"
@@ -136,8 +141,24 @@ fi
 
 export BAO_TOKEN="$ROOT_TOKEN"
 
-# Wait for OpenBao to be ready
-sleep 5
+# Verify unsealed
+echo "Verifying unseal status..."
+for i in {1..10}; do
+  HEALTH=$(curl $CURL_OPTS "${BAO_ADDR}/v1/sys/health" 2>/dev/null)
+  SEALED=$(echo "$HEALTH" | jq -r '.sealed' 2>/dev/null)
+  INIT=$(echo "$HEALTH" | jq -r '.initialized' 2>/dev/null)
+  if [[ "$SEALED" == "false" && "$INIT" == "true" ]]; then
+    echo "OpenBao is initialized and unsealed!"
+    break
+  fi
+  if [[ $i -eq 10 ]]; then
+    echo "ERROR: OpenBao is still sealed after unseal attempts"
+    echo "Health: $HEALTH"
+    exit 1
+  fi
+  echo "Waiting for unseal to complete... ($i/10)"
+  sleep 2
+done
 
 # Enable KV v2 secrets engine
 echo "Enabling KV v2 secrets engine at ${KV_PATH}..."
