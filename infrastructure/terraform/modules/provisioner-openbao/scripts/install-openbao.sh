@@ -122,11 +122,15 @@ SEALED=$(curl -sk "${BAO_ADDR}/v1/sys/seal-status" 2>/dev/null | jq -r '.sealed'
 
 if [[ "$SEALED" == "true" ]]; then
   if [[ -f "$CREDS_DIR/init-output.json" ]]; then
-    UNSEAL_KEY=$(jq -r '.keys[0]' "$CREDS_DIR/init-output.json")
-    echo "Unsealing OpenBao..."
-    curl -sk -X PUT "${BAO_ADDR}/v1/sys/unseal" \
-      -H "Content-Type: application/json" \
-      -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
+    THRESHOLD=$(jq -r '.keys_threshold // 2' "$CREDS_DIR/init-output.json")
+    echo "Unsealing OpenBao (${THRESHOLD} keys required)..."
+    for i in $(seq 0 $((THRESHOLD - 1))); do
+      UNSEAL_KEY=$(jq -r ".keys[$i]" "$CREDS_DIR/init-output.json")
+      curl -sk -X PUT "${BAO_ADDR}/v1/sys/unseal" \
+        -H "Content-Type: application/json" \
+        -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
+      echo "  Key $((i+1))/${THRESHOLD} applied."
+    done
     echo "OpenBao unsealed."
   else
     echo "ERROR: Cannot find unseal key at $CREDS_DIR/init-output.json"
@@ -141,20 +145,21 @@ UNSEALEOF
 
 chmod 700 ~/.local/bin/openbao-unseal.sh
 
-# Create auto-unseal systemd service
+# Create auto-unseal systemd service (runs after openbao starts)
 cat > ~/.config/systemd/user/openbao-unseal.service << EOF
 [Unit]
 Description=OpenBao Auto-Unseal
 After=openbao.service
-Requires=openbao.service
+BindsTo=openbao.service
 
 [Service]
 Type=oneshot
+ExecStartPre=/bin/sleep 5
 ExecStart=%h/.local/bin/openbao-unseal.sh
 RemainAfterExit=yes
 
 [Install]
-WantedBy=default.target
+WantedBy=openbao.service
 EOF
 
 # Open firewall ports (needed for --network=host mode)
