@@ -392,9 +392,8 @@ RestartSec=5
 ExecStartPre=-/usr/bin/podman rm -f openbao
 ExecStart=/usr/bin/podman run --name openbao \\
   --rm \\
+  --network=host \\
   --userns=keep-id \\
-  -p 8200:8200 \\
-  -p 8201:8201 \\
   -v /opt/openbao/config:/openbao/config:z \\
   -v /opt/openbao/data:/openbao/data:z \\
   -v /opt/openbao/logs:/openbao/logs:z \\

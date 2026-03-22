@@ -1,25 +1,43 @@
 # Cloud-init configuration for Keycloak IdP (Rootless Podman)
-# Uses the base cloud-init module with Keycloak-specific packages and setup.
 
-module "base" {
-  source = "../cloud-init-base"
+locals {
+  user_data = <<-EOF
+#cloud-config
+hostname: ${var.hostname}
+fqdn: ${var.hostname}
+manage_etc_hosts: true
 
-  hostname            = var.hostname
-  username            = var.username
-  ssh_authorized_keys = var.ssh_authorized_keys
+users:
+  - name: ${var.username}
+    groups: wheel
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    ssh_authorized_keys:
+%{for key in var.ssh_authorized_keys~}
+      - ${key}
+%{endfor~}
 
-  packages = ["podman"]
+package_update: true
+package_upgrade: true
 
-  runcmd = [
-    "dnf config-manager --enable ol9_developer_EPEL || dnf install -y oracle-epel-release-el9",
-    "dnf install -y podman-compose",
-    "loginctl enable-linger ${var.username}",
-    "mkdir -p /opt/keycloak/data/postgres",
-    "chown -R ${var.username}:${var.username} /opt/keycloak",
-  ]
+packages:
+  - curl
+  - jq
+  - podman
+
+runcmd:
+  - dnf config-manager --enable ol9_developer_EPEL || dnf install -y oracle-epel-release-el9
+  - dnf install -y podman-compose
+  - loginctl enable-linger ${var.username}
+  - mkdir -p /opt/keycloak/data/postgres
+  - chown -R ${var.username}:${var.username} /opt/keycloak
+  - touch /var/lib/cloud/instance/boot-finished
+
+final_message: "Keycloak VM ready for provisioning after $UPTIME seconds"
+EOF
 }
 
 output "user_data" {
   description = "Cloud-init user data for Keycloak VM"
-  value       = module.base.user_data
+  value       = local.user_data
 }
