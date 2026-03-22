@@ -84,9 +84,8 @@ RestartSec=5
 ExecStartPre=-/usr/bin/podman rm -f openbao
 ExecStart=/usr/bin/podman run --name openbao \
   --rm \
+  --network=host \
   --userns=keep-id \
-  -p 8200:8200 \
-  -p 8201:8201 \
   -v /opt/openbao/config:/openbao/config:z \
   -v /opt/openbao/data:/openbao/data:z \
   -v /opt/openbao/logs:/openbao/logs:z \
@@ -157,6 +156,12 @@ RemainAfterExit=yes
 [Install]
 WantedBy=default.target
 EOF
+
+# Open firewall ports (needed for --network=host mode)
+sudo firewall-cmd --permanent --add-port=8200/tcp 2>/dev/null || true
+sudo firewall-cmd --permanent --add-port=8201/tcp 2>/dev/null || true
+sudo firewall-cmd --reload 2>/dev/null || true
+echo "Firewall ports 8200/8201 opened."
 
 # Reload systemd user daemon
 systemctl --user daemon-reload
