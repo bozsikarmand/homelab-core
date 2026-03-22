@@ -160,12 +160,34 @@ for i in {1..10}; do
   sleep 2
 done
 
+# Verify root token works
+echo "Verifying root token..."
+TOKEN_CHECK=$(curl $CURL_OPTS "${BAO_ADDR}/v1/auth/token/lookup-self" \
+  -H "X-Vault-Token: ${BAO_TOKEN}" 2>/dev/null)
+TOKEN_VALID=$(echo "$TOKEN_CHECK" | jq -r '.data.id // empty' 2>/dev/null)
+if [[ -z "$TOKEN_VALID" ]]; then
+  echo "ERROR: Root token verification failed"
+  echo "Response: $TOKEN_CHECK"
+  exit 1
+fi
+echo "Root token verified successfully."
+
 # Enable KV v2 secrets engine
 echo "Enabling KV v2 secrets engine at ${KV_PATH}..."
-curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/sys/mounts/${KV_PATH}" \
+KV_RESULT=$(curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/sys/mounts/${KV_PATH}" \
   -H "X-Vault-Token: ${BAO_TOKEN}" \
   -H "Content-Type: application/json" \
-  -d '{"type": "kv", "options": {"version": "2"}}' || true
+  -d '{"type": "kv", "options": {"version": "2"}}' 2>/dev/null)
+if echo "$KV_RESULT" | jq -e '.errors' >/dev/null 2>&1; then
+  # Check if already mounted (not an error)
+  if echo "$KV_RESULT" | grep -q "existing mount"; then
+    echo "KV engine already mounted at ${KV_PATH}."
+  else
+    echo "WARNING: KV mount result: $KV_RESULT"
+  fi
+else
+  echo "KV v2 engine mounted at ${KV_PATH}."
+fi
 
 # Enable Database secret engine (if requested)
 if [[ "$ENABLE_DATABASE_ENGINE" == "true" ]]; then
