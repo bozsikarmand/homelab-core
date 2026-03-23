@@ -189,6 +189,20 @@ else
   echo "KV v2 engine mounted at ${KV_PATH}."
 fi
 
+# Enable Transit secret engine (for config encryption)
+echo "Enabling Transit secret engine..."
+curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/sys/mounts/transit" \
+  -H "X-Vault-Token: ${BAO_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "transit"}' 2>/dev/null || true
+
+# Create encryption key for config
+curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/transit/keys/config-encryption" \
+  -H "X-Vault-Token: ${BAO_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{"type": "aes256-gcm96"}' 2>/dev/null || true
+echo "Transit engine enabled with config-encryption key."
+
 # Enable Database secret engine (if requested)
 if [[ "$ENABLE_DATABASE_ENGINE" == "true" ]]; then
   echo "Enabling Database secret engine..."
@@ -254,6 +268,15 @@ path "${KV_PATH}/data/*" {
 }
 path "${KV_PATH}/metadata/*" {
   capabilities = ["list", "read", "delete"]
+}
+path "transit/encrypt/*" {
+  capabilities = ["update"]
+}
+path "transit/decrypt/*" {
+  capabilities = ["update"]
+}
+path "transit/keys/*" {
+  capabilities = ["read"]
 }
 ${DB_POLICY}
 EOF
