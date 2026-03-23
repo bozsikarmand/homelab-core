@@ -7,6 +7,9 @@ CLIENT_ID=""
 REDIRECT_URIS=""
 ADMIN_USER="admin"
 ADMIN_PASSWORD=""
+ORCHESTRATOR_ADMIN_EMAIL=""
+ORCHESTRATOR_ADMIN_PASSWORD=""
+ORCHESTRATOR_URL=""
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -15,6 +18,9 @@ while [[ $# -gt 0 ]]; do
     --redirect-uris) REDIRECT_URIS="$2"; shift 2 ;;
     --admin-user) ADMIN_USER="$2"; shift 2 ;;
     --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
+    --orchestrator-admin-email) ORCHESTRATOR_ADMIN_EMAIL="$2"; shift 2 ;;
+    --orchestrator-admin-password) ORCHESTRATOR_ADMIN_PASSWORD="$2"; shift 2 ;;
+    --orchestrator-url) ORCHESTRATOR_URL="$2"; shift 2 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -85,6 +91,68 @@ for role in admin operator viewer; do
   podman exec keycloak /opt/keycloak/bin/kcadm.sh create roles -r "${REALM}" -s name="${role}" 2>/dev/null || true
 done
 
+# Migrate orchestrator admin user to Keycloak realm
+if [[ -n "$ORCHESTRATOR_ADMIN_EMAIL" && -n "$ORCHESTRATOR_ADMIN_PASSWORD" ]]; then
+  echo "Creating orchestrator admin user in realm ${REALM}..."
+
+  # Create user
+  podman exec keycloak /opt/keycloak/bin/kcadm.sh create users -r "${REALM}" \
+    -s username="${ORCHESTRATOR_ADMIN_EMAIL}" \
+    -s email="${ORCHESTRATOR_ADMIN_EMAIL}" \
+    -s enabled=true \
+    -s emailVerified=true \
+    2>/dev/null || echo "User may already exist"
+
+  # Set password (non-temporary)
+  podman exec keycloak /opt/keycloak/bin/kcadm.sh set-password -r "${REALM}" \
+    --username "${ORCHESTRATOR_ADMIN_EMAIL}" \
+    --new-password "${ORCHESTRATOR_ADMIN_PASSWORD}" \
+    --temporary=false \
+    2>/dev/null || echo "Failed to set password"
+
+  # Assign admin role
+  podman exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r "${REALM}" \
+    --uname "${ORCHESTRATOR_ADMIN_EMAIL}" \
+    --rolename admin \
+    2>/dev/null || true
+
+  echo "Orchestrator admin user migrated to Keycloak."
+fi
+
+# Add orchestrator URL as redirect URI if not already in list
+if [[ -n "$ORCHESTRATOR_URL" && -n "$CLIENT_ID" ]]; then
+  echo "Adding orchestrator callback URL..."
+  CALLBACK_URL="${ORCHESTRATOR_URL}/auth/callback"
+  # Get client UUID
+  CLIENT_UUID=$(podman exec keycloak /opt/keycloak/bin/kcadm.sh get clients -r "${REALM}" \
+    -q clientId="${CLIENT_ID}" --fields id --format csv --noquotes 2>/dev/null | tail -1)
+  if [[ -n "$CLIENT_UUID" ]]; then
+    podman exec keycloak /opt/keycloak/bin/kcadm.sh update "clients/${CLIENT_UUID}" -r "${REALM}" \
+      -s "redirectUris=[\"${CALLBACK_URL}\", \"http://localhost:8080/auth/callback\"]" \
+      -s 'webOrigins=["*"]' \
+      2>/dev/null || true
+    echo "Redirect URI updated: ${CALLBACK_URL}"
+  fi
+fi
+
+# Save credentials info
+CREDS_DIR="$HOME/.keycloak"
+mkdir -p "$CREDS_DIR"
+chmod 700 "$CREDS_DIR"
+
+cat > "$CREDS_DIR/orchestrator-config.json" << CEOF
+{
+  "realm": "${REALM}",
+  "clientId": "${CLIENT_ID:-homelab-orchestrator}",
+  "adminUser": "${ORCHESTRATOR_ADMIN_EMAIL}",
+  "adminConsole": "https://$(hostname -I | awk '{print $1}'):8443/admin"
+}
+CEOF
+chmod 600 "$CREDS_DIR/orchestrator-config.json"
+
+echo ""
 echo "Keycloak configuration complete."
-echo "Access: https://\${KC_HOSTNAME}/admin"
-echo "Realm URL: https://\${KC_HOSTNAME}/realms/${REALM}"
+echo "  Realm: ${REALM}"
+echo "  Client: ${CLIENT_ID:-homelab-orchestrator}"
+echo "  Admin console: https://$(hostname -I | awk '{print $1}'):8443/admin"
+echo "  Realm OIDC URL: https://$(hostname -I | awk '{print $1}'):8443/realms/${REALM}"
