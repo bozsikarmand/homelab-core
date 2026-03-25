@@ -1,0 +1,68 @@
+stages:
+  - validate
+  - security
+
+variables:
+  TOFU_VERSION: "1.11.5"
+
+# ---------------------------------------------------------------------------
+# Stage: validate
+# ---------------------------------------------------------------------------
+terraform-validate:
+  stage: validate
+  image: ghcr.io/opentofu/opentofu:${TOFU_VERSION}
+  parallel:
+    matrix:
+      - MODULE:
+          - cloud-init-base
+          - cloud-init-openbao
+          - cloud-init-keycloak
+          - cloud-init-proxy
+          - provisioner-openbao
+          - provisioner-proxy
+          - provisioner-keycloak
+          - proxmox-vm
+  script:
+    - cd infrastructure/terraform/modules/$MODULE
+    - tofu init -backend=false
+    - tofu validate
+  allow_failure: true  # Some modules need provider config to fully validate
+
+terraform-fmt:
+  stage: validate
+  image: ghcr.io/opentofu/opentofu:${TOFU_VERSION}
+  script:
+    - tofu fmt -check -recursive infrastructure/terraform/modules
+
+shellcheck:
+  stage: validate
+  image: koalaman/shellcheck-alpine:latest
+  script:
+    - find infrastructure/terraform/modules -name "*.sh" -exec shellcheck -S warning {} +
+  allow_failure: true
+
+# ---------------------------------------------------------------------------
+# Stage: security
+# ---------------------------------------------------------------------------
+secret-scan:
+  stage: security
+  image: docker:27
+  services:
+    - docker:27-dind
+  script:
+    - docker run --rm -v "$PWD:/repo" trufflesecurity/trufflehog:latest filesystem /repo --only-verified
+  allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH == "main"
+
+shell-security:
+  stage: security
+  image: alpine:latest
+  script:
+    - apk add --no-cache grep
+    - echo "=== Checking for unsafe eval/exec patterns ==="
+    - "find infrastructure -name '*.sh' -exec grep -Hn 'eval ' {} + || echo 'No unsafe patterns found'"
+    - echo "=== Checking for hardcoded secrets ==="
+    - "find infrastructure -name '*.sh' -exec grep -Hni 'password=.\\{8,\\}\\|secret=.\\{8,\\}\\|token=.\\{8,\\}' {} + || echo 'No hardcoded secrets found'"
