@@ -26,9 +26,11 @@ fi
 
 echo "Installing Keycloak ${VERSION}..."
 
-# Create directories
+# Create directories — owned by deploy user for rootless Podman
 mkdir -p /opt/keycloak/data/postgres
-chown -R $(id -u):$(id -g) /opt/keycloak
+chown -R deploy:deploy /opt/keycloak
+# Set SELinux context so rootless Podman can relabel with :Z
+chcon -R -t container_file_t /opt/keycloak/data || true
 
 # Create .env file
 cat > /opt/keycloak/.env << EOF
