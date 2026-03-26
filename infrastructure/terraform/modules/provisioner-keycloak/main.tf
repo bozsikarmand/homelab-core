@@ -14,6 +14,10 @@ terraform {
   }
 }
 
+locals {
+  bastion_key_path = coalesce(var.bastion_private_key_path, var.ssh_private_key_path)
+}
+
 # Generate passwords if not provided
 resource "random_password" "admin_password" {
   count   = var.admin_password == "" ? 1 : 0
@@ -35,13 +39,14 @@ locals {
 # Wait for cloud-init to complete
 resource "null_resource" "wait_for_cloud_init" {
   connection {
-    type         = "ssh"
-    host         = var.ssh_host
-    user         = var.ssh_user
-    agent        = true
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
-    timeout      = "10m"
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
+    timeout             = "10m"
   }
 
   provisioner "remote-exec" {
@@ -58,12 +63,13 @@ resource "null_resource" "upload_scripts" {
   depends_on = [null_resource.wait_for_cloud_init]
 
   connection {
-    type         = "ssh"
-    host         = var.ssh_host
-    user         = var.ssh_user
-    agent        = true
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
   provisioner "remote-exec" {
@@ -89,12 +95,13 @@ resource "null_resource" "deploy_keycloak" {
   depends_on = [null_resource.upload_scripts]
 
   connection {
-    type         = "ssh"
-    host         = var.ssh_host
-    user         = var.ssh_user
-    agent        = true
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
   provisioner "remote-exec" {
@@ -109,12 +116,13 @@ resource "null_resource" "start_keycloak" {
   depends_on = [null_resource.deploy_keycloak]
 
   connection {
-    type         = "ssh"
-    host         = var.ssh_host
-    user         = var.ssh_user
-    agent        = true
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
   provisioner "remote-exec" {
@@ -134,12 +142,13 @@ resource "null_resource" "configure_keycloak" {
   depends_on = [null_resource.start_keycloak]
 
   connection {
-    type         = "ssh"
-    host         = var.ssh_host
-    user         = var.ssh_user
-    agent        = true
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
   provisioner "remote-exec" {
