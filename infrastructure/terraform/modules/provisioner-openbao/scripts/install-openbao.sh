@@ -133,8 +133,8 @@ if [[ "$SEALED" == "true" ]]; then
     done
     echo "OpenBao unsealed."
   else
-    echo "ERROR: Cannot find unseal key at $CREDS_DIR/init-output.json"
-    exit 1
+    echo "No unseal keys found at $CREDS_DIR/init-output.json (not yet initialized)"
+    exit 0
   fi
 elif [[ "$SEALED" == "false" ]]; then
   echo "OpenBao is already unsealed."
