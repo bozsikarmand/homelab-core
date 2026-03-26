@@ -505,8 +505,8 @@ if [[ "$SEALED" == "true" ]]; then
     done
     echo "OpenBao unsealed."
   else
-    echo "ERROR: Cannot find unseal key at $CREDS_DIR/init-output.json"
-    exit 1
+    echo "No unseal keys found at $CREDS_DIR/init-output.json (not yet initialized)"
+    exit 0
   fi
 elif [[ "$SEALED" == "false" ]]; then
   echo "OpenBao is already unsealed."
@@ -546,6 +546,10 @@ UNSEALEOF
 
   echo "TLS enabled and OpenBao restarted."
 fi
+
+# Restart unseal service so it picks up the newly created init-output.json
+# (it may have failed on first boot when init-output.json didn't exist yet)
+systemctl --user restart openbao-unseal 2>/dev/null || true
 
 echo ""
 echo "============================================"
