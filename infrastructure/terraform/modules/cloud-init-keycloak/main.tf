@@ -24,8 +24,13 @@ packages:
   - curl
   - jq
   - podman
+  - firewalld
 
 runcmd:
+  - systemctl enable --now firewalld
+  - firewall-cmd --permanent --add-port=8080/tcp
+  - firewall-cmd --permanent --add-port=8443/tcp
+  - firewall-cmd --reload
   - dnf config-manager --enable ol9_developer_EPEL || dnf install -y oracle-epel-release-el9
   - dnf install -y podman-compose
   - loginctl enable-linger ${var.username}
