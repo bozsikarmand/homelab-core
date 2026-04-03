@@ -136,9 +136,9 @@ entryPoints:
   gaming:
     address: "$BIND_ADDRESS:25565"
 
-  # Dashboard entrypoint - localhost only
+  # Dashboard/API entrypoint - accessible from private network for HTTP provider
   traefik:
-    address: "127.0.0.1:8080"
+    address: "$BIND_ADDRESS:8080"
 
 providers:
   file:
