@@ -146,8 +146,8 @@ locals {
       "firewall-cmd --permanent --add-service=ssh",
       # Allow inbound HTTPS (Cloudflare Tunnel → Traefik)
       "firewall-cmd --permanent --add-port=443/tcp",
-      # Allow Traefik dashboard/API (HTTP provider from orchestrator)
-      "firewall-cmd --permanent --add-port=8080/tcp",
+      # Allow Traefik dashboard/API only from private subnet (orchestrator HTTP provider)
+      "firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=192.168.100.0/24 port port=8080 protocol=tcp accept'",
       # DROP all other inbound traffic
       "firewall-cmd --permanent --zone=public --set-target=DROP",
       "firewall-cmd --reload",
