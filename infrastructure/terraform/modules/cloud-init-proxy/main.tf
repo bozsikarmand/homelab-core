@@ -148,6 +148,8 @@ locals {
       "firewall-cmd --permanent --add-port=443/tcp",
       # Allow Traefik dashboard/API (orchestrator HTTP provider)
       "firewall-cmd --permanent --add-port=8080/tcp",
+      # DROP all other inbound traffic
+      "firewall-cmd --permanent --zone=public --set-target=DROP",
       "firewall-cmd --reload",
 
       # SELinux enforcing
