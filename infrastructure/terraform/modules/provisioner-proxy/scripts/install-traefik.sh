@@ -116,7 +116,7 @@ global:
 
 api:
   dashboard: true
-  insecure: false
+  insecure: true
 
 log:
   level: INFO
