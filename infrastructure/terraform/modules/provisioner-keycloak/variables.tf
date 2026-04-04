@@ -75,6 +75,12 @@ variable "client_redirect_uris" {
   default     = []
 }
 
+variable "orchestrator_url" {
+  description = "Orchestrator base URL for Keycloak redirect URI configuration"
+  type        = string
+  default     = ""
+}
+
 variable "keycloak_version" {
   description = "Keycloak version"
   type        = string
