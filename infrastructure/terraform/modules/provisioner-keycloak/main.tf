@@ -153,7 +153,7 @@ resource "null_resource" "configure_keycloak" {
 
   provisioner "remote-exec" {
     inline = [
-      "/tmp/keycloak-scripts/configure-keycloak.sh --realm '${var.realm_name}' --client-id '${var.client_id}' --redirect-uris '${join(",", var.client_redirect_uris)}' --admin-user '${var.admin_user}' --admin-password '${local.admin_password}'",
+      "/tmp/keycloak-scripts/configure-keycloak.sh --realm '${var.realm_name}' --client-id '${var.client_id}' --redirect-uris '${join(",", var.client_redirect_uris)}' --admin-user '${var.admin_user}' --admin-password '${local.admin_password}'${var.orchestrator_url != "" ? " --orchestrator-url '${var.orchestrator_url}'" : ""}",
     ]
   }
 }
