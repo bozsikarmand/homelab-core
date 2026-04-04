@@ -116,7 +116,7 @@ global:
 
 api:
   dashboard: true
-  insecure: true
+  insecure: false
 
 log:
   level: INFO
@@ -136,9 +136,9 @@ entryPoints:
   gaming:
     address: "$BIND_ADDRESS:25565"
 
-  # Dashboard/API entrypoint - accessible from private network for HTTP provider
+  # Internal entrypoint for HTTP provider polling (no dashboard)
   traefik:
-    address: "$BIND_ADDRESS:8080"
+    address: "127.0.0.1:8080"
 
 providers:
   file:
