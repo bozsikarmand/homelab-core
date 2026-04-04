@@ -430,7 +430,7 @@ if [[ "$ENABLE_TLS" == "true" ]]; then
 ui = true
 
 listener "tcp" {
-  address       = "${OPENBAO_HOST}:8200"
+  address       = "0.0.0.0:8200"
   tls_cert_file = "/openbao/certs/openbao.crt"
   tls_key_file  = "/openbao/certs/openbao.key"
 }
