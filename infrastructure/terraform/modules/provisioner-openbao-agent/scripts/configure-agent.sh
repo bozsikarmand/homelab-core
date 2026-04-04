@@ -10,7 +10,7 @@ exec > >(tee -a "$LOG_FILE") 2>&1
 OPENBAO_ADDR=""
 ROLE_ID=""
 SECRET_ID=""
-SKIP_TLS_VERIFY="true"
+SKIP_TLS_VERIFY="false"
 
 while [[ $# -gt 0 ]]; do
   case $1 in
