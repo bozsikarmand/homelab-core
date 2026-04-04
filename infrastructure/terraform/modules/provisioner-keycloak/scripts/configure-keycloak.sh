@@ -78,7 +78,7 @@ if [[ -n "$CLIENT_ID" ]]; then
     -s enabled=true \
     -s publicClient=true \
     -s 'redirectUris='"${REDIRECT_JSON}"'' \
-    -s 'webOrigins=["*"]' \
+    -s 'webOrigins=["+"]' \
     -s standardFlowEnabled=true \
     -s directAccessGrantsEnabled=false \
     -s 'attributes={"pkce.code.challenge.method":"S256"}' \
@@ -129,7 +129,7 @@ if [[ -n "$ORCHESTRATOR_URL" && -n "$CLIENT_ID" ]]; then
   if [[ -n "$CLIENT_UUID" ]]; then
     podman exec keycloak /opt/keycloak/bin/kcadm.sh update "clients/${CLIENT_UUID}" -r "${REALM}" \
       -s "redirectUris=[\"${CALLBACK_URL}\", \"http://localhost:8080/auth/callback\"]" \
-      -s 'webOrigins=["*"]' \
+      -s 'webOrigins=["+"]' \
       2>/dev/null || true
     echo "Redirect URI updated: ${CALLBACK_URL}"
   fi

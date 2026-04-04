@@ -14,7 +14,9 @@ log_error() { echo -e "\033[0;31m[ERROR]\033[0m $(date +%H:%M:%S) $*"; }
 
 # ─── Node.js ────────────────────────────────────────────────────────
 log_info "Installing Node.js ${NODE_VERSION}..."
-curl -fsSL https://rpm.nodesource.com/setup_${NODE_VERSION}.x | sudo bash -
+curl -fsSL https://rpm.nodesource.com/setup_${NODE_VERSION}.x -o /tmp/nodesource_setup.sh
+sudo bash /tmp/nodesource_setup.sh
+rm /tmp/nodesource_setup.sh
 sudo dnf install -y nodejs
 node --version
 

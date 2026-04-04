@@ -22,7 +22,7 @@ users:
 %{endfor~}
 %{if var.password_hash != null~}
 
-ssh_pwauth: true
+ssh_pwauth: false
 %{endif~}
 
 package_update: true
