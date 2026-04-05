@@ -45,6 +45,12 @@ if [[ -z "$GRAFANA_ADMIN_PASSWORD" ]]; then
   exit 1
 fi
 
+# --- Prerequisites ---
+log_info "Installing prerequisites..."
+sudo dnf install -y podman firewalld jq curl 2>/dev/null || sudo yum install -y podman firewalld jq curl
+sudo systemctl enable --now firewalld
+sudo loginctl enable-linger "$(whoami)" 2>/dev/null || true
+
 # --- Firewall ---
 log_info "Configuring firewall..."
 sudo firewall-cmd --permanent --add-port=9090/tcp   # Prometheus
