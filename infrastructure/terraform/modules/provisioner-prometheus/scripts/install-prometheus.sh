@@ -66,24 +66,23 @@ sudo mkdir -p /opt/alertmanager/config /opt/alertmanager/data
 
 # --- Prometheus config ---
 log_info "Writing Prometheus configuration..."
-SCRAPE_CONFIGS="
-    scrape_configs:
-      - job_name: 'prometheus'
-        static_configs:
-          - targets: ['localhost:9090']
+SCRAPE_CONFIGS="scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
 
-      - job_name: 'node'
-        static_configs:
-          - targets: ['localhost:9100']"
+  - job_name: 'node'
+    static_configs:
+      - targets: ['localhost:9100']"
 
 if [[ -n "$ORCHESTRATOR_HOST" ]]; then
   SCRAPE_CONFIGS="$SCRAPE_CONFIGS
 
-      - job_name: 'orchestrator'
-        metrics_path: '/api/metrics'
-        scrape_interval: 30s
-        static_configs:
-          - targets: ['${ORCHESTRATOR_HOST}']"
+  - job_name: 'orchestrator'
+    metrics_path: '/api/metrics'
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['${ORCHESTRATOR_HOST}']"
 fi
 
 sudo tee /opt/prometheus/config/prometheus.yml > /dev/null << EOF
@@ -95,6 +94,7 @@ alerting:
   alertmanagers:
     - static_configs:
         - targets: ['localhost:9093']
+
 ${SCRAPE_CONFIGS}
 EOF
 
