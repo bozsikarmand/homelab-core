@@ -80,9 +80,14 @@ if [[ -n "$CLIENT_ID" ]]; then
     -s 'redirectUris='"${REDIRECT_JSON}"'' \
     -s 'webOrigins=["+"]' \
     -s standardFlowEnabled=true \
-    -s directAccessGrantsEnabled=false \
+    -s directAccessGrantsEnabled=true \
     -s 'attributes={"pkce.code.challenge.method":"S256"}' \
     2>/dev/null || echo "Client may already exist"
+    # directAccessGrantsEnabled=true is required by the orchestrator's
+    # POST /auth/verify-password endpoint, which uses the OAuth2
+    # Resource Owner Password Credentials grant against Keycloak's
+    # token endpoint to verify SSO users' passwords. With it disabled
+    # the call returns 401 even for correct credentials.
 fi
 
 # Create default roles
@@ -130,8 +135,10 @@ if [[ -n "$ORCHESTRATOR_URL" && -n "$CLIENT_ID" ]]; then
     podman exec keycloak /opt/keycloak/bin/kcadm.sh update "clients/${CLIENT_UUID}" -r "${REALM}" \
       -s "redirectUris=[\"${CALLBACK_URL}\", \"http://localhost:8080/auth/callback\"]" \
       -s 'webOrigins=["+"]' \
+      -s directAccessGrantsEnabled=true \
       2>/dev/null || true
     echo "Redirect URI updated: ${CALLBACK_URL}"
+    echo "Direct access grants enabled (idempotent re-run path)."
   fi
 fi
 
