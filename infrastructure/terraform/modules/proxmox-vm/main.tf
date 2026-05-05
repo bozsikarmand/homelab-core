@@ -25,7 +25,7 @@ locals {
 }
 
 # Download cloud image if not using template
-resource "proxmox_virtual_environment_download_file" "cloud_image" {
+resource "proxmox_download_file" "cloud_image" {
   count = var.clone_template == null ? 1 : 0
 
   content_type = "iso"
@@ -108,7 +108,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
     iothread     = var.disk_iothread
 
     # Use cloud image if not cloning
-    file_id = var.clone_template == null ? proxmox_virtual_environment_download_file.cloud_image[0].id : null
+    file_id = var.clone_template == null ? proxmox_download_file.cloud_image[0].id : null
   }
 
   # Data disk (optional)
