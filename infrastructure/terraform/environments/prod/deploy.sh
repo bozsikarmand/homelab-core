@@ -41,7 +41,7 @@ start_ssh_tunnel() {
   ssh -i "$SSH_BASTION_KEY" \
     -L "8200:${OPENBAO_IP}:8200" \
     "${SSH_BASTION_USER}@${SSH_JUMP_HOST}" \
-    -N -f -o StrictHostKeyChecking=no -o ExitOnForwardFailure=yes
+    -N -f -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes
 
   # Wait for tunnel to be ready
   for i in $(seq 1 10); do
@@ -240,7 +240,7 @@ run_bootstrap() {
 
   for i in $(seq 1 60); do
     if ssh -i "$SSH_DEPLOY_KEY" \
-         -o StrictHostKeyChecking=no \
+         -o StrictHostKeyChecking=accept-new \
          -o ConnectTimeout=5 \
          -o ProxyCommand="$ssh_proxy_cmd" \
          "${DEPLOY_USER}@${openbao_ip}" \
@@ -258,7 +258,7 @@ run_bootstrap() {
 
   local approle_json
   approle_json=$(ssh -i "$SSH_DEPLOY_KEY" \
-    -o StrictHostKeyChecking=no \
+    -o StrictHostKeyChecking=accept-new \
     -o ProxyCommand="$ssh_proxy_cmd" \
     "${DEPLOY_USER}@${openbao_ip}" \
     'cat ~/.openbao/approle-credentials.json')
