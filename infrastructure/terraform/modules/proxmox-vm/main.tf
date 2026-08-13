@@ -221,43 +221,15 @@ resource "null_resource" "wait_for_vm" {
   depends_on = [proxmox_virtual_environment_vm.vm]
 
   provisioner "local-exec" {
-    command = <<-EOT
-      echo "Waiting for VM ${var.vm_name} to be ready..."
-      # Bootstrap phase: Use StrictHostKeyChecking=no to handle freshly created VMs
-      # This is safe because we're only waiting for SSH availability, not doing sensitive operations
-      # Production SSH access should use proper known_hosts verification
-      SSH_OPTS="-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -o BatchMode=yes -i ${var.ssh_private_key_path}"
-
-      %{if var.ssh_jump_host != null}
-      # Use ProxyCommand for bastion host
-      BASTION_KEY="${coalesce(var.ssh_bastion_key_path, var.ssh_private_key_path)}"
-      PROXY_CMD="-o ProxyCommand=\"ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -i $BASTION_KEY -W %h:%p ${var.ssh_bastion_user}@${var.ssh_jump_host}\""
-      %{else}
-      PROXY_CMD=""
-      %{endif}
-
-      for i in $(seq 1 60); do
-        if [ $i -le 55 ]; then
-          # Suppress errors during normal attempts
-          if eval ssh $SSH_OPTS $PROXY_CMD '${var.cloud_init_user}'@'${local.vm_ip}' 'echo ready' 2>/dev/null; then
-            echo "VM ${var.vm_name} is ready!"
-            exit 0
-          fi
-        else
-          # Show SSH errors in the last 5 attempts for debugging
-          echo "Attempt $i/60 - showing SSH errors:"
-          if eval ssh $SSH_OPTS $PROXY_CMD '${var.cloud_init_user}'@'${local.vm_ip}' 'echo ready' 2>&1; then
-            echo "VM ${var.vm_name} is ready!"
-            exit 0
-          fi
-        fi
-        echo "Attempt $i/60 - VM not ready yet, waiting..."
-        sleep 10
-      done
-      echo "Timeout waiting for VM ${var.vm_name}"
-      echo "SSH command: ssh $SSH_OPTS $PROXY_CMD '${var.cloud_init_user}'@'${local.vm_ip}' 'echo ready'"
-      exit 1
-    EOT
+    command = "${path.module}/scripts/wait-for-ssh.sh"
+    environment = {
+      SSH_USER                = var.cloud_init_user
+      VM_IP                   = local.vm_ip
+      SSH_PRIVATE_KEY_PATH    = var.ssh_private_key_path
+      SSH_JUMP_HOST           = var.ssh_jump_host != null ? var.ssh_jump_host : ""
+      SSH_BASTION_USER        = var.ssh_bastion_user
+      SSH_BASTION_KEY_PATH    = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+    }
   }
 }
 
