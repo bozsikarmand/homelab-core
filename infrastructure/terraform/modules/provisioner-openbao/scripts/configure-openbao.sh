@@ -1,13 +1,62 @@
 #!/bin/bash
 set -euo pipefail
 
-# Validate IPv4 address (with optional CIDR)
-validate_ip() {
-  local ip="${1%/*}"  # strip CIDR suffix
-  if ! [[ "$ip" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
-    echo "ERROR: Invalid IP address: $1" >&2
+# Strict input validators
+validate_name() {
+  local name="$1" desc="$2"
+  if [[ -z "$name" || ! "$name" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+    echo "ERROR: Invalid $desc: $name" >&2
     exit 1
   fi
+}
+
+validate_kv_path() { validate_name "$1" "KV path"; }
+validate_approle_name() { validate_name "$1" "AppRole name"; }
+
+validate_shamir() {
+  local val="$1" desc="$2"
+  if [[ ! "$val" =~ ^[1-9]$ ]]; then
+    echo "ERROR: $desc must be a single digit between 1 and 9" >&2
+    exit 1
+  fi
+}
+
+validate_bool() {
+  local val="$1" desc="$2"
+  if [[ "$val" != "true" && "$val" != "false" ]]; then
+    echo "ERROR: $desc must be 'true' or 'false'" >&2
+    exit 1
+  fi
+}
+
+validate_version() {
+  local val="$1"
+  if [[ -z "$val" || ! "$val" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9._-]+)?(\+[a-zA-Z0-9._-]+)?$ ]]; then
+    echo "ERROR: Invalid version: $val" >&2
+    exit 1
+  fi
+}
+
+validate_ip() {
+  local input="$1"
+  local ip="${input%/*}" cidr="${input#"$ip"}"
+  if [[ -n "$cidr" && ! "$cidr" =~ ^/([0-9]|[12][0-9]|3[0-2])$ ]]; then
+    echo "ERROR: Invalid CIDR suffix: $input" >&2
+    exit 1
+  fi
+  if [[ ! "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "ERROR: Invalid IP address: $input" >&2
+    exit 1
+  fi
+  local IFS='.'
+  local -a octets
+  read -ra octets <<< "$ip"
+  for octet in "${octets[@]}"; do
+    if (( 10#$octet > 255 )); then
+      echo "ERROR: Invalid IP address: $input" >&2
+      exit 1
+    fi
+  done
 }
 
 # Parse arguments
@@ -44,9 +93,19 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Validate all controlled inputs
+validate_kv_path "$KV_PATH"
+validate_approle_name "$APPROLE_NAME"
+validate_bool "$ENABLE_TLS" "enable-tls"
+validate_bool "$ENABLE_DATABASE_ENGINE" "enable-database-engine"
+validate_bool "$ENABLE_AUDIT_LOG" "enable-audit-log"
+validate_shamir "$SHAMIR_SHARES" "shamir-shares"
+validate_shamir "$SHAMIR_THRESHOLD" "shamir-threshold"
+validate_version "$OPENBAO_VERSION"
+
 # Decode base64 password if provided
 if [[ -n "$ADMIN_PASSWORD_B64" ]]; then
-  ADMIN_PASSWORD=$(echo "$ADMIN_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+  ADMIN_PASSWORD=$(printf '%s' "$ADMIN_PASSWORD_B64" | base64 -d 2>/dev/null) || {
     echo "ERROR: Failed to decode base64 password" >&2; exit 1
   }
   if [[ -z "$ADMIN_PASSWORD" ]]; then
@@ -96,7 +155,7 @@ if [[ "$INIT_STATUS" == "false" ]]; then
   echo "Shamir config: ${SHAMIR_SHARES} shares, ${SHAMIR_THRESHOLD} threshold"
   INIT_OUTPUT=$(curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/init" \
     -H "Content-Type: application/json" \
-    -d "{\"secret_shares\": ${SHAMIR_SHARES}, \"secret_threshold\": ${SHAMIR_THRESHOLD}}")
+    -d "$(jq -n --argjson shares "$SHAMIR_SHARES" --argjson threshold "$SHAMIR_THRESHOLD" '{"secret_shares": $shares, "secret_threshold": $threshold}')")
 
   # Save init output (restricted permissions — contains root token and unseal keys)
   echo "$INIT_OUTPUT" > "$CREDS_DIR/init-output.json"
@@ -111,7 +170,7 @@ if [[ "$INIT_STATUS" == "false" ]]; then
     UNSEAL_KEY=$(echo "$INIT_OUTPUT" | jq -r ".keys[$i]")
     UNSEAL_RESULT=$(curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/unseal" \
       -H "Content-Type: application/json" \
-      -d "{\"key\": \"${UNSEAL_KEY}\"}")
+      -d "$(jq -n --arg key "$UNSEAL_KEY" '{"key": $key}')")
     echo "  Key $((i+1))/${SHAMIR_THRESHOLD}: sealed=$(echo "$UNSEAL_RESULT" | jq -r '.sealed')"
   done
 else
@@ -129,7 +188,7 @@ else
         UNSEAL_KEY=$(jq -r ".keys[$i]" "$CREDS_DIR/init-output.json")
         UNSEAL_RESULT=$(curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/unseal" \
           -H "Content-Type: application/json" \
-          -d "{\"key\": \"${UNSEAL_KEY}\"}")
+          -d "$(jq -n --arg key "$UNSEAL_KEY" '{"key": $key}')")
         echo "  Key $((i+1))/${THRESHOLD}: sealed=$(echo "$UNSEAL_RESULT" | jq -r '.sealed')"
       done
     fi
@@ -292,7 +351,7 @@ echo "Creating AppRole: ${APPROLE_NAME}..."
 curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
   -H "X-Vault-Token: ${BAO_TOKEN}" \
   -H "Content-Type: application/json" \
-  -d "{\"policies\": [\"${APPROLE_NAME}-policy\"], \"token_ttl\": \"1h\", \"token_max_ttl\": \"4h\"}"
+  -d "$(jq -n --arg policy "${APPROLE_NAME}-policy" '{"policies": [$policy], "token_ttl": "1h", "token_max_ttl": "4h"}')"
 
 # Get Role ID
 ROLE_ID=$(curl $CURL_OPTS "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/role-id" \
@@ -303,14 +362,13 @@ SECRET_ID=$(curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_
   -H "X-Vault-Token: ${BAO_TOKEN}" | jq -r '.data.secret_id')
 
 # Save AppRole credentials
-cat > "$CREDS_DIR/approle-credentials.json" << EOF
-{
-  "role_id": "${ROLE_ID}",
-  "secret_id": "${SECRET_ID}",
-  "approle_name": "${APPROLE_NAME}",
-  "mount_path": "${KV_PATH}"
-}
-EOF
+jq -n \
+  --arg role_id "$ROLE_ID" \
+  --arg secret_id "$SECRET_ID" \
+  --arg approle_name "$APPROLE_NAME" \
+  --arg mount_path "$KV_PATH" \
+  '{role_id: $role_id, secret_id: $secret_id, approle_name: $approle_name, mount_path: $mount_path}' \
+  > "$CREDS_DIR/approle-credentials.json"
 chmod 600 "$CREDS_DIR/approle-credentials.json"
 
 # ============================================
@@ -501,7 +559,7 @@ if [[ "$SEALED" == "true" ]]; then
       UNSEAL_KEY=$(jq -r ".keys[$i]" "$CREDS_DIR/init-output.json")
       curl -sk -X PUT "${BAO_ADDR}/v1/sys/unseal" \
         -H "Content-Type: application/json" \
-        -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
+        -d "$(jq -n --arg key "$UNSEAL_KEY" '{"key": $key}')" >/dev/null
     done
     echo "OpenBao unsealed."
   else
@@ -541,7 +599,7 @@ UNSEALEOF
     echo "Unsealing after TLS restart..."
     curl -sk -X PUT "https://127.0.0.1:8200/v1/sys/unseal" \
       -H "Content-Type: application/json" \
-      -d "{\"key\": \"${UNSEAL_KEY}\"}" >/dev/null
+      -d "$(jq -n --arg key "$UNSEAL_KEY" '{"key": $key}')" >/dev/null
   fi
 
   echo "TLS enabled and OpenBao restarted."
