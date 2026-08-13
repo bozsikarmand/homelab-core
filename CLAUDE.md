@@ -38,6 +38,6 @@ Reuse `cloud-init-base` for shared user-data (deploy user, sshd hardening, packa
 - The host path is configurable via `HOMELAB_CORE_PATH` in `homelab-orchestrator/.env`, default `../homelab-core`.
 
 ## Repo conventions
-- Hungarian commit messages, **no `Co-Authored-By` line**.
+- English commit messages, **no `Co-Authored-By` line**.
 - Two remotes: `origin` (GitHub `bozsikarmand/homelab-core`) + `gitlab` (`bozsikarmand/homelab-core`). Push to both.
 - Sensitive defaults in `variables.tf` belong in OpenBao, not in this repo. The orchestrator pulls them via `getOpenBaoClient()` and threads them in as terraform vars at plan time.
