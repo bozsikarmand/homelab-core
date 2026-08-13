@@ -2,7 +2,7 @@ terraform {
   required_providers {
     proxmox = {
       source  = "bpg/proxmox"
-      version = ">= 0.70.0"
+      version = "0.111.1"
     }
   }
 }
@@ -125,13 +125,19 @@ locals {
       "systemctl enable --now auditd",
       "systemctl enable --now fail2ban",
 
-      # Firewall - Allow Headscale ports
-      "firewall-cmd --permanent --add-service=ssh",
-      # Headscale gRPC/HTTP (via Cloudflare tunnel or direct)
-      "firewall-cmd --permanent --add-port=443/tcp",
-      "firewall-cmd --permanent --add-port=8080/tcp",
+      # Firewall - Allow SSH from management subnet, orchestrator and Tailscale subnet
+      "firewall-cmd --permanent --remove-service=ssh || true",
+      "firewall-cmd --permanent --add-rich-rule='rule family=\"ipv4\" source address=\"192.168.100.0/24\" service name=\"ssh\" accept'",
+      "firewall-cmd --permanent --add-rich-rule='rule family=\"ipv4\" source address=\"100.64.0.0/10\" service name=\"ssh\" accept'",
+
+      # Headscale control plane ports with rate limiting (50 new connections/min per source)
+      "firewall-cmd --permanent --add-rich-rule='rule family=\"ipv4\" source address=\"0.0.0.0/0\" port port=\"443\" protocol=\"tcp\" limit value=\"50/m\" accept'",
+      "firewall-cmd --permanent --add-rich-rule='rule family=\"ipv4\" source address=\"0.0.0.0/0\" port port=\"8080\" protocol=\"tcp\" limit value=\"50/m\" accept'",
+
       # DERP server (for relaying when direct connection fails)
-      "firewall-cmd --permanent --add-port=3478/udp",
+      "firewall-cmd --permanent --add-rich-rule='rule family=\"ipv4\" source address=\"0.0.0.0/0\" port port=\"3478\" protocol=\"udp\" limit value=\"100/m\" accept'",
+      "firewall-cmd --permanent --add-port=41641/udp",
+
       "firewall-cmd --reload",
 
       # SELinux enforcing
