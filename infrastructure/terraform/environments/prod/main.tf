@@ -11,19 +11,19 @@ terraform {
   required_providers {
     proxmox = {
       source  = "bpg/proxmox"
-      version = ">= 0.70.0"
+      version = "0.111.1"
     }
     null = {
       source  = "hashicorp/null"
-      version = ">= 3.0"
+      version = "3.3.0"
     }
     vault = {
       source  = "hashicorp/vault"
-      version = ">= 4.0.0"
+      version = "5.10.1"
     }
     random = {
       source  = "hashicorp/random"
-      version = ">= 3.0"
+      version = "3.9.0"
     }
   }
 }
@@ -251,9 +251,9 @@ resource "vault_kv_secret_v2" "oracle_apex_prod" {
 
   data_json = jsonencode({
     # infra - Infrastructure
-    "infra-proxmox-api-token"        = var.proxmox_api_token
+    "infra-proxmox-api-token" = var.proxmox_api_token
     # db - Database
-    "db-sys-password"                = random_password.oracle_sys[0].result
+    "db-sys-password" = random_password.oracle_sys[0].result
     # apex - APEX platform
     "apex-admin-password"            = random_password.apex_admin[0].result
     "apex-admin-email"               = var.apex_admin_email
@@ -261,17 +261,17 @@ resource "vault_kv_secret_v2" "oracle_apex_prod" {
     "apex-listener-password"         = random_password.apex_listener[0].result
     "apex-rest-public-user-password" = random_password.apex_rest_public_user[0].result
     # ords - ORDS middleware
-    "ords-public-user-password"      = random_password.ords_public_user[0].result
+    "ords-public-user-password" = random_password.ords_public_user[0].result
     # ws - Workspace / application
-    "ws-name"                        = var.apex_workspace_name
-    "ws-schema"                      = upper(var.apex_workspace_name)
-    "ws-password"                    = random_password.oracle_workspace[0].result
-    "ws-dev-username"                = var.oracle_dev_username
-    "ws-dev-password"                = random_password.oracle_dev[0].result
-    "ws-dev-email"                   = var.apex_dev_email
-    "ws-lib-password"                = random_password.oracle_lib[0].result
-    "ws-lib-log-password"            = random_password.oracle_lib_log[0].result
-    "ws-portfolio-password"          = random_password.portfolio_schema[0].result
+    "ws-name"               = var.apex_workspace_name
+    "ws-schema"             = upper(var.apex_workspace_name)
+    "ws-password"           = random_password.oracle_workspace[0].result
+    "ws-dev-username"       = var.oracle_dev_username
+    "ws-dev-password"       = random_password.oracle_dev[0].result
+    "ws-dev-email"          = var.apex_dev_email
+    "ws-lib-password"       = random_password.oracle_lib[0].result
+    "ws-lib-log-password"   = random_password.oracle_lib_log[0].result
+    "ws-portfolio-password" = random_password.portfolio_schema[0].result
   })
 }
 
@@ -367,12 +367,41 @@ module "provisioner_proxy" {
   traefik_version = var.traefik_version
   domain          = var.proxy_domain
 
+  # Dynamic routing for services exposed via Traefik.
+  # wstunnel provides a WireGuard tunnel over standard WebSocket (GET upgrade),
+  # which works through Cloudflare Tunnel and Traefik.
+  routing_configs = {
+    wstunnel = yamlencode({
+      http = {
+        routers = {
+          wstunnel = {
+            rule        = "Host(`vpn.${var.proxy_domain}`)"
+            service     = "wstunnel"
+            entryPoints = ["websecure"]
+          }
+        }
+        services = {
+          wstunnel = {
+            loadBalancer = {
+              servers = [
+                { url = "http://127.0.0.1:8081" }
+              ]
+            }
+          }
+        }
+      }
+    })
+  }
+
   # Cloudflare
-  cloudflare_tunnel_token = var.cloudflare_tunnel_token
-  cloudflare_origin_cert  = var.cloudflare_origin_cert
-  cloudflare_origin_key   = var.cloudflare_origin_key
+  cloudflare_tunnel_enabled = var.cloudflare_tunnel_token != ""
+  cloudflare_tunnel_token   = var.cloudflare_tunnel_token
+  cloudflare_origin_cert    = var.cloudflare_origin_cert
+  cloudflare_origin_key     = var.cloudflare_origin_key
 }
 
+# =============================================================================
+# HEADSCALE VM - Self-hosted Tailscale control plane
 # =============================================================================
 # Outputs
 # =============================================================================
@@ -408,6 +437,7 @@ output "proxy_vm_ip" {
   value       = var.proxy_vm_id != null ? module.proxy_vm[0].ip_address : "Not deployed"
 }
 
+
 output "summary" {
   description = "Homelab Core infrastructure summary"
   value       = <<-EOT
@@ -423,12 +453,12 @@ output "summary" {
       TLS:      ${var.openbao_enable_tls ? "Enabled (self-signed)" : "Disabled"}
       Firewall: ${var.openbao_allowed_ips != "" ? "Enabled (${var.openbao_allowed_ips})" : "Open"}
 
-    ${var.proxy_vm_id != null ? "PROXY VM (Reverse Proxy)\n      IP:       ${module.proxy_vm[0].ip_address}\n      SSH:      ssh -J ${var.proxmox_ssh_user}@${var.ssh_jump_host} ${var.deploy_user}@${module.proxy_vm[0].ip_address}\n      Traefik:  ${var.traefik_version}\n      Domain:   ${var.proxy_domain}" : "PROXY VM: Not configured"}
+    ${var.proxy_vm_id != null ? "PROXY VM (Reverse Proxy + VPN)\n      IP:       ${module.proxy_vm[0].ip_address}\n      SSH:      ssh -J ${var.proxmox_ssh_user}@${var.ssh_jump_host} ${var.deploy_user}@${module.proxy_vm[0].ip_address}\n      Traefik:  ${var.traefik_version}\n      Domain:   ${var.proxy_domain}\n      WireGuard: 10.200.200.1\n      wstunnel: vpn.${var.proxy_domain}" : "PROXY VM: Not configured"}
 
     NEXT STEPS:
       1. SSH into OpenBao VM
       2. Get AppRole credentials: cat ~/.openbao/approle-credentials.json
-      3. Re-run with AppRole creds to auto-generate and store secrets
+      3. Configure WireGuard clients to use wstunnel at vpn.${var.proxy_domain}
 
     ============================================================
   EOT

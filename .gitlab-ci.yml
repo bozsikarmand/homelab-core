@@ -11,6 +11,9 @@ variables:
 terraform-validate:
   stage: validate
   image: ghcr.io/opentofu/opentofu:${TOFU_VERSION}
+  tags:
+    - homelab
+    - podman
   parallel:
     matrix:
       - MODULE:
@@ -18,9 +21,14 @@ terraform-validate:
           - cloud-init-openbao
           - cloud-init-keycloak
           - cloud-init-proxy
+          - cloud-init-headscale
           - provisioner-openbao
           - provisioner-proxy
           - provisioner-keycloak
+          - provisioner-headscale
+          - provisioner-tailscale-client
+          - provisioner-gitlab-ce
+          - provisioner-gitlab-runner
           - proxmox-vm
   script:
     - cd infrastructure/terraform/modules/$MODULE
@@ -31,12 +39,18 @@ terraform-validate:
 terraform-fmt:
   stage: validate
   image: ghcr.io/opentofu/opentofu:${TOFU_VERSION}
+  tags:
+    - homelab
+    - podman
   script:
     - tofu fmt -check -recursive infrastructure/terraform/modules
 
 shellcheck:
   stage: validate
   image: koalaman/shellcheck-alpine:latest
+  tags:
+    - homelab
+    - podman
   script:
     - find infrastructure/terraform/modules -name "*.sh" -exec shellcheck -S warning {} +
   allow_failure: true
@@ -47,8 +61,9 @@ shellcheck:
 secret-scan:
   stage: security
   image: docker:27
-  services:
-    - docker:27-dind
+  tags:
+    - homelab
+    - podman
   script:
     - docker run --rm -v "$PWD:/repo" trufflesecurity/trufflehog:latest filesystem /repo --only-verified
   allow_failure: true
@@ -60,6 +75,9 @@ secret-scan:
 shell-security:
   stage: security
   image: alpine:latest
+  tags:
+    - homelab
+    - podman
   script:
     - apk add --no-cache grep
     - echo "=== Checking for unsafe eval/exec patterns ==="

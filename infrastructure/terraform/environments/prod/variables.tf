@@ -310,6 +310,82 @@ variable "cloudflare_origin_key" {
 }
 
 # =============================================================================
+# Headscale VPN Configuration
+# =============================================================================
+
+variable "headscale_vm_id" {
+  description = "VM ID for Headscale VPN control plane"
+  type        = number
+  default     = 150
+}
+
+variable "headscale_ip_address" {
+  description = "IP address for Headscale VM (CIDR format)"
+  type        = string
+  default     = "192.168.100.150/24"
+}
+
+variable "headscale_cpu_cores" {
+  description = "CPU cores for Headscale VM"
+  type        = number
+  default     = 1
+}
+
+variable "headscale_memory_mb" {
+  description = "Memory in MB for Headscale VM"
+  type        = number
+  default     = 1024
+}
+
+variable "headscale_disk_size" {
+  description = "Disk size for Headscale VM"
+  type        = string
+  default     = "20G"
+}
+
+variable "headscale_version" {
+  description = "Headscale version"
+  type        = string
+  default     = "0.25.1"
+}
+
+variable "headscale_server_url" {
+  description = "Public URL for Headscale server (e.g., https://headscale.example.com)"
+  type        = string
+  default     = ""
+}
+
+variable "headscale_base_domain" {
+  description = "Base domain for Headscale MagicDNS (e.g., ts.example.com)"
+  type        = string
+  default     = ""
+}
+
+variable "headscale_initial_users" {
+  description = "List of initial Headscale users to create"
+  type        = list(string)
+  default     = []
+}
+
+variable "headscale_ui_enabled" {
+  description = "Enable Headplane UI for Headscale"
+  type        = bool
+  default     = true
+}
+
+variable "headscale_ui_version" {
+  description = "Headplane UI version"
+  type        = string
+  default     = "0.6.1"
+}
+
+variable "headscale_derp_enabled" {
+  description = "Enable embedded DERP server for Headscale"
+  type        = bool
+  default     = true
+}
+
+# =============================================================================
 # Secret Generation Configuration
 # =============================================================================
 
