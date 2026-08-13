@@ -19,48 +19,38 @@ locals {
   base_packages = ["curl", "jq"]
   all_packages  = distinct(concat(local.base_packages, var.packages))
 
-  user_data = <<-EOF
-#cloud-config
-hostname: ${var.hostname}
-fqdn: ${var.hostname}
-manage_etc_hosts: true
+  user_config_core = {
+    hostname         = var.hostname
+    fqdn             = var.hostname
+    manage_etc_hosts = true
+    users = [
+      merge(
+        {
+          name                = var.username
+          groups              = "wheel"
+          sudo                = "ALL=(ALL) NOPASSWD:ALL"
+          shell               = "/bin/bash"
+          ssh_authorized_keys = var.ssh_authorized_keys
+        },
+        var.password_hash != null ? {
+          lock_passwd = false
+          passwd      = var.password_hash
+        } : {}
+      )
+    ]
+    package_update  = true
+    package_upgrade = true
+    packages        = local.all_packages
+    runcmd          = concat(var.runcmd, ["touch /var/lib/cloud/instance/boot-finished"])
+    final_message   = "${var.hostname} ready for provisioning after $UPTIME seconds"
+  }
 
-users:
-  - name: ${var.username}
-    groups: wheel
-    sudo: ALL=(ALL) NOPASSWD:ALL
-    shell: /bin/bash
-%{if var.password_hash != null~}
-    lock_passwd: false
-    passwd: ${var.password_hash}
-%{endif~}
-    ssh_authorized_keys:
-%{for key in var.ssh_authorized_keys~}
-      - ${key}
-%{endfor~}
-%{if var.password_hash != null~}
+  user_config = merge(
+    local.user_config_core,
+    var.password_hash != null ? { ssh_pwauth = false } : {}
+  )
 
-ssh_pwauth: false
-%{endif~}
-
-package_update: true
-package_upgrade: true
-
-packages:
-%{for pkg in local.all_packages~}
-  - ${pkg}
-%{endfor~}
-
-runcmd:
-%{for cmd in var.runcmd~}
-  - ${cmd}
-%{endfor~}
-  # Signal cloud-init completion
-  - touch /var/lib/cloud/instance/boot-finished
-
-${var.extra_cloud_config}
-final_message: "${var.hostname} ready for provisioning after $UPTIME seconds"
-EOF
+  user_data = "#cloud-config\n${yamlencode(local.user_config)}"
 }
 
 output "user_data" {
