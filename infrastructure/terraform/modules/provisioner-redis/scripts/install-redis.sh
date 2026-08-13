@@ -14,22 +14,43 @@ log_info() { echo -e "${BLUE}[INFO]${NC} $(date '+%H:%M:%S') $*"; }
 log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $(date '+%H:%M:%S') $*" >&2; }
 
-# Defaults
-REDIS_VERSION="7-alpine"
-REDIS_PASSWORD=""
+# Read inputs from environment variables with sensible defaults
+REDIS_VERSION="${REDIS_VERSION:-7-alpine}"
+REDIS_PASSWORD_B64="${REDIS_PASSWORD_B64:-}"
 
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --version) REDIS_VERSION="$2"; shift 2 ;;
-    --password) REDIS_PASSWORD="$2"; shift 2 ;;
-    *) log_error "Unknown option: $1"; exit 1 ;;
-  esac
-done
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    log_error "$desc is required"
+    exit 1
+  fi
+}
 
-if [[ -z "$REDIS_PASSWORD" ]]; then
-  log_error "Usage: $0 --password <password> [--version <version>]"
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    log_error "Invalid $desc: $val"
+    exit 1
+  fi
+}
+
+validate_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9._-]+)?$' "$desc"
+}
+
+validate_version "$REDIS_VERSION" "Redis version"
+validate_non_empty "$REDIS_PASSWORD_B64" "Redis password (base64)"
+
+# Decode secret input safely
+REDIS_PASSWORD=$(printf '%s' "$REDIS_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+  log_error "Failed to decode Redis password"
   exit 1
-fi
+}
+
+validate_non_empty "$REDIS_PASSWORD" "Decoded Redis password"
 
 # --- Prerequisites ---
 log_info "Installing prerequisites..."

@@ -14,36 +14,80 @@ log_info() { echo -e "${BLUE}[INFO]${NC} $(date '+%H:%M:%S') $*"; }
 log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $(date '+%H:%M:%S') $*" >&2; }
 
-# Defaults
-PROMETHEUS_VERSION="v3.10.0"
-GRAFANA_VERSION="12.4.2"
-ALERTMANAGER_VERSION="v0.31.1"
-PROMETHEUS_RETENTION="30d"
-GRAFANA_ADMIN_USER="admin"
-GRAFANA_ADMIN_PASSWORD=""
-ORCHESTRATOR_HOST=""
-DOMAIN=""
-DASHBOARD_FILE=""
+# Read inputs from environment variables with sensible defaults
+PROMETHEUS_VERSION="${PROMETHEUS_VERSION:-v3.10.0}"
+GRAFANA_VERSION="${GRAFANA_VERSION:-12.4.2}"
+ALERTMANAGER_VERSION="${ALERTMANAGER_VERSION:-v0.31.1}"
+PROMETHEUS_RETENTION="${PROMETHEUS_RETENTION:-30d}"
+GRAFANA_ADMIN_USER="${GRAFANA_ADMIN_USER:-admin}"
+GRAFANA_ADMIN_PASSWORD_B64="${GRAFANA_ADMIN_PASSWORD_B64:-}"
+ORCHESTRATOR_HOST="${ORCHESTRATOR_HOST:-}"
+DOMAIN="${DOMAIN:-}"
+DASHBOARD_FILE="${DASHBOARD_FILE:-}"
 
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --prometheus-version) PROMETHEUS_VERSION="$2"; shift 2 ;;
-    --grafana-version) GRAFANA_VERSION="$2"; shift 2 ;;
-    --alertmanager-version) ALERTMANAGER_VERSION="$2"; shift 2 ;;
-    --retention) PROMETHEUS_RETENTION="$2"; shift 2 ;;
-    --grafana-admin-user) GRAFANA_ADMIN_USER="$2"; shift 2 ;;
-    --grafana-admin-password) GRAFANA_ADMIN_PASSWORD="$2"; shift 2 ;;
-    --orchestrator-host) ORCHESTRATOR_HOST="$2"; shift 2 ;;
-    --domain) DOMAIN="$2"; shift 2 ;;
-    --dashboard-file) DASHBOARD_FILE="$2"; shift 2 ;;
-    *) log_error "Unknown option: $1"; exit 1 ;;
-  esac
-done
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    log_error "$desc is required"
+    exit 1
+  fi
+}
 
-if [[ -z "$GRAFANA_ADMIN_PASSWORD" ]]; then
-  log_error "Usage: $0 --grafana-admin-password <password> [options]"
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    log_error "Invalid $desc: $val"
+    exit 1
+  fi
+}
+
+validate_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[vV]?[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9._-]+)?$' "$desc"
+}
+
+validate_username() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-z_][a-z0-9_-]*$' "$desc"
+}
+
+validate_retention() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+[dwmy]?$' "$desc"
+}
+
+validate_host_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  validate_regex "$val" '^[a-zA-Z0-9.-]+(:[0-9]+)?$' "$desc"
+}
+
+validate_domain_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  validate_regex "$val" '^[a-z0-9][a-z0-9.-]*$' "$desc"
+}
+
+validate_version "$PROMETHEUS_VERSION" "Prometheus version"
+validate_version "$GRAFANA_VERSION" "Grafana version"
+validate_version "$ALERTMANAGER_VERSION" "Alertmanager version"
+validate_username "$GRAFANA_ADMIN_USER" "Grafana admin user"
+validate_retention "$PROMETHEUS_RETENTION" "Prometheus retention"
+validate_host_optional "$ORCHESTRATOR_HOST" "Orchestrator host"
+validate_domain_optional "$DOMAIN" "Domain"
+validate_non_empty "$GRAFANA_ADMIN_PASSWORD_B64" "Grafana admin password (base64)"
+
+# Decode secret input safely
+GRAFANA_ADMIN_PASSWORD=$(printf '%s' "$GRAFANA_ADMIN_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+  log_error "Failed to decode Grafana admin password"
   exit 1
-fi
+}
+
+validate_non_empty "$GRAFANA_ADMIN_PASSWORD" "Decoded Grafana admin password"
 
 # --- Prerequisites ---
 log_info "Installing prerequisites..."
@@ -238,9 +282,10 @@ EOF
 
 # --- Credentials file ---
 sudo mkdir -p /opt/grafana
-sudo tee /opt/grafana/admin-credentials.json > /dev/null << EOF
-{"username": "${GRAFANA_ADMIN_USER}", "password": "${GRAFANA_ADMIN_PASSWORD}"}
-EOF
+jq -n \
+  --arg username "$GRAFANA_ADMIN_USER" \
+  --arg password "$GRAFANA_ADMIN_PASSWORD" \
+  '{username: $username, password: $password}' | sudo tee /opt/grafana/admin-credentials.json > /dev/null
 sudo chmod 640 /opt/grafana/admin-credentials.json
 sudo chown root:wheel /opt/grafana/admin-credentials.json
 

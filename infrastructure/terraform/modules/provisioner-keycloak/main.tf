@@ -104,9 +104,20 @@ resource "null_resource" "deploy_keycloak" {
     bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+DOMAIN='${replace(var.domain, "'", "'\\''")}'
+ADMIN_USER='${replace(var.admin_user, "'", "'\\''")}'
+ADMIN_PASSWORD_B64='${base64encode(local.admin_password)}'
+DB_PASSWORD_B64='${base64encode(local.db_password)}'
+VERSION='${replace(var.keycloak_version, "'", "'\\''")}'
+EOF
+    destination = "/tmp/keycloak.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "sudo /tmp/keycloak-scripts/install-keycloak.sh --domain '${var.domain}' --admin-user '${var.admin_user}' --admin-password '${local.admin_password}' --db-password '${local.db_password}' --version '${var.keycloak_version}'",
+      "set -a; . /tmp/keycloak.env; set +a; sudo /tmp/keycloak-scripts/install-keycloak.sh; shred -u /tmp/keycloak.env 2>/dev/null || rm -f /tmp/keycloak.env",
     ]
   }
 }
@@ -151,9 +162,21 @@ resource "null_resource" "configure_keycloak" {
     bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+REALM='${replace(var.realm_name, "'", "'\\''")}'
+CLIENT_ID='${replace(var.client_id, "'", "'\\''")}'
+REDIRECT_URIS='${replace(join(",", var.client_redirect_uris), "'", "'\\''")}'
+ADMIN_USER='${replace(var.admin_user, "'", "'\\''")}'
+ADMIN_PASSWORD_B64='${base64encode(local.admin_password)}'
+ORCHESTRATOR_URL='${replace(var.orchestrator_url, "'", "'\\''")}'
+EOF
+    destination = "/tmp/keycloak-configure.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "/tmp/keycloak-scripts/configure-keycloak.sh --realm '${var.realm_name}' --client-id '${var.client_id}' --redirect-uris '${join(",", var.client_redirect_uris)}' --admin-user '${var.admin_user}' --admin-password '${local.admin_password}'${var.orchestrator_url != "" ? " --orchestrator-url '${var.orchestrator_url}'" : ""}",
+      "set -a; . /tmp/keycloak-configure.env; set +a; /tmp/keycloak-scripts/configure-keycloak.sh; shred -u /tmp/keycloak-configure.env 2>/dev/null || rm -f /tmp/keycloak-configure.env",
     ]
   }
 }

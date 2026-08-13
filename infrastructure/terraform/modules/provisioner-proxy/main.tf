@@ -71,14 +71,23 @@ resource "null_resource" "install_traefik" {
     destination = "/tmp/cf_origin_key.pem"
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+TRAEFIK_VERSION='${replace(var.traefik_version, "'", "'\\''")}'
+TRAEFIK_CONFIG_DIR='${replace(var.traefik_config_dir, "'", "'\\''")}'
+DOMAIN='${replace(var.domain, "'", "'\\''")}'
+CLOUDFLARE_ONLY='${replace(var.warp_access_enabled ? "false" : "true", "'", "'\\''")}'
+CF_ORIGIN_CERT_FILE='${replace(var.cloudflare_origin_cert != "" && var.cloudflare_origin_key != "" ? "/tmp/cf_origin_cert.pem" : "", "'", "'\\''")}'
+CF_ORIGIN_KEY_FILE='${replace(var.cloudflare_origin_cert != "" && var.cloudflare_origin_key != "" ? "/tmp/cf_origin_key.pem" : "", "'", "'\\''")}'
+HTTP_PROVIDER_URL='${replace(var.http_provider_url, "'", "'\\''")}'
+EOF
+    destination = "/tmp/traefik.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
       "chmod 600 /tmp/cf_origin_cert.pem /tmp/cf_origin_key.pem",
-      var.cloudflare_origin_cert != "" && var.cloudflare_origin_key != "" ? (
-        "sudo /opt/install/scripts/install-traefik.sh --version '${var.traefik_version}' --config-dir '${var.traefik_config_dir}' --domain '${var.domain}' ${var.warp_access_enabled ? "" : "--cloudflare-only"} --cf-origin-cert-file /tmp/cf_origin_cert.pem --cf-origin-key-file /tmp/cf_origin_key.pem ${var.http_provider_url != "" ? "--http-provider-url '${var.http_provider_url}'" : ""}"
-      ) : (
-        "sudo /opt/install/scripts/install-traefik.sh --version '${var.traefik_version}' --config-dir '${var.traefik_config_dir}' --domain '${var.domain}' ${var.warp_access_enabled ? "" : "--cloudflare-only"} ${var.http_provider_url != "" ? "--http-provider-url '${var.http_provider_url}'" : ""}"
-      ),
+      "set -a; . /tmp/traefik.env; set +a; sudo /opt/install/scripts/install-traefik.sh; shred -u /tmp/traefik.env 2>/dev/null || rm -f /tmp/traefik.env",
       "shred -u /tmp/cf_origin_cert.pem 2>/dev/null || rm -f /tmp/cf_origin_cert.pem",
       "shred -u /tmp/cf_origin_key.pem 2>/dev/null || rm -f /tmp/cf_origin_key.pem",
     ]
@@ -138,10 +147,17 @@ resource "null_resource" "install_cloudflared" {
     destination = "/tmp/cf_tunnel_token.txt"
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+# install-cloudflared.sh reads its token from --token-file (legacy arg parsing)
+EOF
+    destination = "/tmp/cloudflared.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
       "chmod 600 /tmp/cf_tunnel_token.txt",
-      "sudo /opt/install/scripts/install-cloudflared.sh --token-file /tmp/cf_tunnel_token.txt",
+      "set -a; . /tmp/cloudflared.env; set +a; sudo /opt/install/scripts/install-cloudflared.sh --token-file /tmp/cf_tunnel_token.txt; shred -u /tmp/cloudflared.env 2>/dev/null || rm -f /tmp/cloudflared.env",
     ]
   }
 }
@@ -163,9 +179,16 @@ resource "null_resource" "setup_warp_access" {
     bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+PROXY_HOST='${replace(var.ssh_host, "'", "'\\''")}'
+EOF
+    destination = "/tmp/warp-access.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "sudo /opt/install/scripts/setup-warp-access.sh '${var.ssh_host}'",
+      "set -a; . /tmp/warp-access.env; set +a; sudo /opt/install/scripts/setup-warp-access.sh; shred -u /tmp/warp-access.env 2>/dev/null || rm -f /tmp/warp-access.env",
     ]
   }
 }
@@ -191,9 +214,15 @@ resource "null_resource" "finalize_proxy" {
     bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+EOF
+    destination = "/tmp/proxy-finalize.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "sudo /opt/install/scripts/finalize-proxy.sh",
+      "set -a; . /tmp/proxy-finalize.env; set +a; sudo /opt/install/scripts/finalize-proxy.sh; shred -u /tmp/proxy-finalize.env 2>/dev/null || rm -f /tmp/proxy-finalize.env",
     ]
   }
 }

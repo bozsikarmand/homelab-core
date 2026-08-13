@@ -39,7 +39,9 @@ validate_version() {
 
 validate_ip() {
   local input="$1"
-  local ip="${input%/*}" cidr="${input#"$ip"}"
+  local ip cidr
+  ip="${input%/*}"
+  cidr="${input#"$ip"}"
   if [[ -n "$cidr" && ! "$cidr" =~ ^/([0-9]|[12][0-9]|3[0-2])$ ]]; then
     echo "ERROR: Invalid CIDR suffix: $input" >&2
     exit 1
@@ -59,39 +61,20 @@ validate_ip() {
   done
 }
 
-# Parse arguments
-KV_PATH="secret"
-APPROLE_NAME="provisioner"
-POLICIES="default"
+# Read inputs from environment variables with sensible defaults
+KV_PATH="${KV_PATH:-secret}"
+APPROLE_NAME="${APPROLE_NAME:-provisioner}"
+POLICIES="${POLICIES:-default}"
 ADMIN_PASSWORD=""
-ADMIN_PASSWORD_B64=""
-ALLOWED_IPS=""
-OPENBAO_HOST=""
-ENABLE_TLS="true"
-ENABLE_DATABASE_ENGINE="false"
-ENABLE_AUDIT_LOG="true"
-SHAMIR_SHARES="3"
-SHAMIR_THRESHOLD="2"
-OPENBAO_VERSION="2.1.0"
-
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --kv-path) KV_PATH="$2"; shift 2 ;;
-    --approle-name) APPROLE_NAME="$2"; shift 2 ;;
-    --policies) POLICIES="$2"; shift 2 ;;
-    --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
-    --admin-password-b64) ADMIN_PASSWORD_B64="$2"; shift 2 ;;
-    --allowed-ips) ALLOWED_IPS="$2"; shift 2 ;;
-    --openbao-host) OPENBAO_HOST="$2"; shift 2 ;;
-    --enable-tls) ENABLE_TLS="$2"; shift 2 ;;
-    --enable-database-engine) ENABLE_DATABASE_ENGINE="$2"; shift 2 ;;
-    --enable-audit-log) ENABLE_AUDIT_LOG="$2"; shift 2 ;;
-    --shamir-shares) SHAMIR_SHARES="$2"; shift 2 ;;
-    --shamir-threshold) SHAMIR_THRESHOLD="$2"; shift 2 ;;
-    --openbao-version) OPENBAO_VERSION="$2"; shift 2 ;;
-    *) echo "Unknown option: $1"; exit 1 ;;
-  esac
-done
+ADMIN_PASSWORD_B64="${ADMIN_PASSWORD_B64:-}"
+ALLOWED_IPS="${ALLOWED_IPS:-}"
+OPENBAO_HOST="${OPENBAO_HOST:-}"
+ENABLE_TLS="${ENABLE_TLS:-true}"
+ENABLE_DATABASE_ENGINE="${ENABLE_DATABASE_ENGINE:-false}"
+ENABLE_AUDIT_LOG="${ENABLE_AUDIT_LOG:-true}"
+SHAMIR_SHARES="${SHAMIR_SHARES:-3}"
+SHAMIR_THRESHOLD="${SHAMIR_THRESHOLD:-2}"
+OPENBAO_VERSION="${OPENBAO_VERSION:-2.1.0}"
 
 # Validate all controlled inputs
 validate_kv_path "$KV_PATH"

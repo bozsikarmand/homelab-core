@@ -21,9 +21,13 @@ log_info "Finalizing Proxy VM installation..."
 
 systemctl enable traefik
 systemctl enable cloudflared 2>/dev/null || true
+systemctl enable wg-quick@wg0 2>/dev/null || true
+systemctl enable wstunnel-server 2>/dev/null || true
 
 systemctl start traefik || true
 systemctl start cloudflared 2>/dev/null || true
+systemctl start wg-quick@wg0 2>/dev/null || true
+systemctl start wstunnel-server 2>/dev/null || true
 
 log_info "Verifying services..."
 
@@ -50,6 +54,9 @@ fi
 
 if systemctl is-active --quiet firewalld; then
     log_success "Firewall is active"
+    log_info "Trusting WireGuard interface wg0 in firewalld..."
+    firewall-cmd --permanent --zone=trusted --add-interface=wg0 || true
+    firewall-cmd --reload || true
 else
     log_warn "Firewall is not active"
 fi

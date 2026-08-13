@@ -61,9 +61,16 @@ resource "null_resource" "install_agent" {
     bastion_private_key = lookup(local.ssh_connection, "bastion_private_key", null)
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+OPENBAO_VERSION='${replace(var.openbao_version, "'", "'\\''")}'
+EOF
+    destination = "/tmp/openbao-agent.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "sudo /tmp/openbao-agent-scripts/install-agent.sh --version '${var.openbao_version}'",
+      "set -a; . /tmp/openbao-agent.env; set +a; sudo /tmp/openbao-agent-scripts/install-agent.sh; shred -u /tmp/openbao-agent.env 2>/dev/null || rm -f /tmp/openbao-agent.env",
     ]
   }
 }
@@ -84,9 +91,19 @@ resource "null_resource" "configure_agent" {
     bastion_private_key = lookup(local.ssh_connection, "bastion_private_key", null)
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+OPENBAO_ADDR='${replace(var.openbao_addr, "'", "'\\''")}'
+ROLE_ID_B64='${base64encode(var.role_id)}'
+SECRET_ID_B64='${base64encode(var.secret_id)}'
+SKIP_TLS_VERIFY='${replace(var.skip_tls_verify ? "true" : "false", "'", "'\\''")}'
+EOF
+    destination = "/tmp/openbao-agent-configure.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "sudo /tmp/openbao-agent-scripts/configure-agent.sh --openbao-addr '${var.openbao_addr}' --role-id '${var.role_id}' --secret-id '${var.secret_id}' --skip-tls-verify '${var.skip_tls_verify}'",
+      "set -a; . /tmp/openbao-agent-configure.env; set +a; sudo /tmp/openbao-agent-scripts/configure-agent.sh; shred -u /tmp/openbao-agent-configure.env 2>/dev/null || rm -f /tmp/openbao-agent-configure.env",
     ]
   }
 }

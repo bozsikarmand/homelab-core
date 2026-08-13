@@ -80,9 +80,17 @@ resource "null_resource" "install_mongodb" {
     bastion_private_key = local.bastion_config != null ? local.bastion_config.private_key : null
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+MONGODB_VERSION='${replace(var.mongodb_version, "'", "'\\''")}'
+ROOT_PASSWORD_B64='${base64encode(var.root_password)}'
+EOF
+    destination = "/tmp/mongodb.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "/tmp/install-mongodb.sh --version '${var.mongodb_version}' --root-password '${var.root_password}'",
+      "set -a; . /tmp/mongodb.env; set +a; /tmp/install-mongodb.sh; shred -u /tmp/mongodb.env 2>/dev/null || rm -f /tmp/mongodb.env",
     ]
   }
 }

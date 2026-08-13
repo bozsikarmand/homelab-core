@@ -7,17 +7,21 @@ terraform {
   }
 }
 
+locals {
+  bastion_key_path = coalesce(var.bastion_private_key_path, var.ssh_private_key_path)
+}
+
 # Upload installation scripts
 resource "null_resource" "upload_scripts" {
   connection {
-    type  = "ssh"
-    host  = var.ssh_host
-    user  = var.ssh_user
-    agent = true
-    port  = var.ssh_port
-
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    port                = var.ssh_port
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
   provisioner "remote-exec" {
@@ -44,19 +48,29 @@ resource "null_resource" "install_headscale" {
   depends_on = [null_resource.upload_scripts]
 
   connection {
-    type  = "ssh"
-    host  = var.ssh_host
-    user  = var.ssh_user
-    agent = true
-    port  = var.ssh_port
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    port                = var.ssh_port
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
+  }
 
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
+  provisioner "file" {
+    content     = <<-EOF
+HEADSCALE_VERSION='${replace(var.headscale_version, "'", "'\\''")}'
+SERVER_URL='${replace(var.server_url, "'", "'\\''")}'
+BASE_DOMAIN='${replace(var.base_domain, "'", "'\\''")}'
+ENABLE_DERP='${replace(var.derp_enabled ? "true" : "false", "'", "'\\''")}'
+EOF
+    destination = "/tmp/headscale.env"
   }
 
   provisioner "remote-exec" {
     inline = [
-      "sudo /opt/install/scripts/install-headscale.sh --version '${var.headscale_version}' --server-url '${var.server_url}' --base-domain '${var.base_domain}' ${var.derp_enabled ? "--enable-derp" : ""}",
+      "set -a; . /tmp/headscale.env; set +a; sudo /opt/install/scripts/install-headscale.sh; shred -u /tmp/headscale.env 2>/dev/null || rm -f /tmp/headscale.env",
     ]
   }
 }
@@ -67,19 +81,27 @@ resource "null_resource" "install_headplane" {
   depends_on = [null_resource.install_headscale]
 
   connection {
-    type  = "ssh"
-    host  = var.ssh_host
-    user  = var.ssh_user
-    agent = true
-    port  = var.ssh_port
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    port                = var.ssh_port
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
+  }
 
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
+  provisioner "file" {
+    content     = <<-EOF
+HEADPLANE_VERSION='${replace(var.ui_version, "'", "'\\''")}'
+HEADSCALE_URL='${replace(var.server_url, "'", "'\\''")}'
+EOF
+    destination = "/tmp/headplane.env"
   }
 
   provisioner "remote-exec" {
     inline = [
-      "sudo /opt/install/scripts/install-headplane.sh --version '${var.ui_version}'",
+      "set -a; . /tmp/headplane.env; set +a; sudo /opt/install/scripts/install-headplane.sh; shred -u /tmp/headplane.env 2>/dev/null || rm -f /tmp/headplane.env",
     ]
   }
 }
@@ -91,19 +113,26 @@ resource "null_resource" "create_users" {
   for_each = toset(var.initial_users)
 
   connection {
-    type  = "ssh"
-    host  = var.ssh_host
-    user  = var.ssh_user
-    agent = true
-    port  = var.ssh_port
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    port                = var.ssh_port
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
+  }
 
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
+  provisioner "file" {
+    content     = <<-EOF
+HEADSCALE_USER='${replace(each.value, "'", "'\\''")}'
+EOF
+    destination = "/tmp/headscale-user-${each.value}.env"
   }
 
   provisioner "remote-exec" {
     inline = [
-      "sudo /usr/local/bin/headscale users create '${each.value}' || echo 'User ${each.value} may already exist'",
+      "set -a; . /tmp/headscale-user-${each.value}.env; set +a; sudo /opt/install/scripts/create-headscale-user.sh; shred -u /tmp/headscale-user-${each.value}.env 2>/dev/null || rm -f /tmp/headscale-user-${each.value}.env",
     ]
   }
 }
@@ -117,19 +146,25 @@ resource "null_resource" "finalize_headscale" {
   ]
 
   connection {
-    type  = "ssh"
-    host  = var.ssh_host
-    user  = var.ssh_user
-    agent = true
-    port  = var.ssh_port
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    port                = var.ssh_port
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
+  }
 
-    bastion_host = var.bastion_host
-    bastion_user = var.bastion_user
+  provisioner "file" {
+    content     = <<-EOF
+EOF
+    destination = "/tmp/headscale-finalize.env"
   }
 
   provisioner "remote-exec" {
     inline = [
-      "sudo /opt/install/scripts/finalize-headscale.sh",
+      "set -a; . /tmp/headscale-finalize.env; set +a; sudo /opt/install/scripts/finalize-headscale.sh; shred -u /tmp/headscale-finalize.env 2>/dev/null || rm -f /tmp/headscale-finalize.env",
     ]
   }
 }

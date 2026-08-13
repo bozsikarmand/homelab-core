@@ -8,28 +8,58 @@ export XDG_RUNTIME_DIR="/run/user/${USER_ID}"
 # Ensure user lingering is enabled
 sudo loginctl enable-linger "$(whoami)" 2>/dev/null || true
 
-# Parse arguments
-VERSION="2.4.4"
-API_ADDR=""
-CLUSTER_ADDR=""
-STORAGE="file"
-ENABLE_UI="true"
+# Read inputs from environment variables with sensible defaults
+VERSION="${VERSION:-2.4.4}"
+API_ADDR="${API_ADDR:-}"
+CLUSTER_ADDR="${CLUSTER_ADDR:-}"
+STORAGE="${STORAGE:-file}"
+ENABLE_UI="${ENABLE_UI:-true}"
 
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --version) VERSION="$2"; shift 2 ;;
-    --api-addr) API_ADDR="$2"; shift 2 ;;
-    --cluster-addr) CLUSTER_ADDR="$2"; shift 2 ;;
-    --storage) STORAGE="$2"; shift 2 ;;
-    --ui) ENABLE_UI="$2"; shift 2 ;;
-    *) echo "Unknown option: $1"; exit 1 ;;
-  esac
-done
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    echo "ERROR: $desc is required" >&2
+    exit 1
+  fi
+}
 
-if [[ -z "$API_ADDR" ]]; then
-  echo "Usage: $0 --api-addr <addr> [--version <version>] [--storage <backend>] [--ui <true|false>]"
-  exit 1
-fi
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    echo "ERROR: Invalid $desc: $val" >&2
+    exit 1
+  fi
+}
+
+validate_url() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$' "$desc"
+}
+
+validate_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9._-]+)?$' "$desc"
+}
+
+validate_storage() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-z]+$' "$desc"
+}
+
+validate_bool() {
+  local val="$1" desc="$2"
+  validate_regex "$val" '^(true|false)$' "$desc"
+}
+
+validate_url "$API_ADDR" "API address"
+validate_url "$CLUSTER_ADDR" "Cluster address"
+validate_version "$VERSION" "OpenBao version"
+validate_storage "$STORAGE" "Storage backend"
+validate_bool "$ENABLE_UI" "enable-ui"
 
 echo "Installing OpenBao ${VERSION} via Podman..."
 

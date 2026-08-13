@@ -80,9 +80,17 @@ resource "null_resource" "install_redis" {
     bastion_private_key = local.bastion_config != null ? local.bastion_config.private_key : null
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+REDIS_VERSION='${replace(var.redis_version, "'", "'\\''")}'
+REDIS_PASSWORD_B64='${base64encode(var.password)}'
+EOF
+    destination = "/tmp/redis.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "/tmp/install-redis.sh --version '${var.redis_version}' --password '${var.password}'",
+      "set -a; . /tmp/redis.env; set +a; /tmp/install-redis.sh; shred -u /tmp/redis.env 2>/dev/null || rm -f /tmp/redis.env",
     ]
   }
 }

@@ -2,10 +2,56 @@
 # Install documentation site (VitePress + nginx)
 set -euo pipefail
 
-DOCS_REPO="${1:?Docs repo URL required}"
-DOCS_BRANCH="${2:-main}"
-NODE_VERSION="${3:-22}"
-DOCS_DOMAIN="${4:-}"
+DOCS_REPO="${DOCS_REPO_URL:-}"
+DOCS_BRANCH="${DOCS_BRANCH:-main}"
+NODE_VERSION="${NODE_VERSION:-22}"
+DOCS_DOMAIN="${DOCS_DOMAIN:-}"
+
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    log_error "$desc is required"
+    exit 1
+  fi
+}
+
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    log_error "Invalid $desc: $val"
+    exit 1
+  fi
+}
+
+validate_url() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$' "$desc"
+}
+
+validate_branch() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-zA-Z0-9._/-]+$' "$desc"
+}
+
+validate_node_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+$' "$desc"
+}
+
+validate_domain_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  validate_regex "$val" '^[a-z0-9][a-z0-9.-]*$' "$desc"
+}
+
+validate_url "$DOCS_REPO" "Docs repo URL"
+validate_branch "$DOCS_BRANCH" "Docs branch"
+validate_node_version "$NODE_VERSION" "Node.js version"
+validate_domain_optional "$DOCS_DOMAIN" "Docs domain"
 
 log_info()  { echo -e "\033[0;34m[INFO]\033[0m $(date +%H:%M:%S) $*"; }
 log_ok()    { echo -e "\033[0;32m[OK]\033[0m $(date +%H:%M:%S) $*"; }

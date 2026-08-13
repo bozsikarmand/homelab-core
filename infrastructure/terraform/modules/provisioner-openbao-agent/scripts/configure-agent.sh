@@ -7,25 +7,56 @@ set -euo pipefail
 LOG_FILE="/var/log/openbao-agent-configure.log"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
-OPENBAO_ADDR=""
-ROLE_ID=""
-SECRET_ID=""
-SKIP_TLS_VERIFY="false"
+OPENBAO_ADDR="${OPENBAO_ADDR:-}"
+ROLE_ID_B64="${ROLE_ID_B64:-}"
+SECRET_ID_B64="${SECRET_ID_B64:-}"
+SKIP_TLS_VERIFY="${SKIP_TLS_VERIFY:-false}"
 
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --openbao-addr) OPENBAO_ADDR="$2"; shift 2 ;;
-    --role-id) ROLE_ID="$2"; shift 2 ;;
-    --secret-id) SECRET_ID="$2"; shift 2 ;;
-    --skip-tls-verify) SKIP_TLS_VERIFY="$2"; shift 2 ;;
-    *) echo "ERROR: Unknown option: $1" >&2; exit 1 ;;
-  esac
-done
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    echo "ERROR: $desc is required" >&2
+    exit 1
+  fi
+}
 
-if [[ -z "$OPENBAO_ADDR" || -z "$ROLE_ID" || -z "$SECRET_ID" ]]; then
-  echo "ERROR: --openbao-addr, --role-id, and --secret-id are required" >&2
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    echo "ERROR: Invalid $desc: $val" >&2
+    exit 1
+  fi
+}
+
+validate_url() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$' "$desc"
+}
+
+validate_bool() {
+  local val="$1" desc="$2"
+  validate_regex "$val" '^(true|false)$' "$desc"
+}
+
+validate_url "$OPENBAO_ADDR" "OpenBao address"
+validate_bool "$SKIP_TLS_VERIFY" "skip-tls-verify"
+validate_non_empty "$ROLE_ID_B64" "Role ID (base64)"
+validate_non_empty "$SECRET_ID_B64" "Secret ID (base64)"
+
+# Decode secret inputs safely
+ROLE_ID=$(printf '%s' "$ROLE_ID_B64" | base64 -d 2>/dev/null) || {
+  echo "ERROR: Failed to decode Role ID" >&2
   exit 1
-fi
+}
+SECRET_ID=$(printf '%s' "$SECRET_ID_B64" | base64 -d 2>/dev/null) || {
+  echo "ERROR: Failed to decode Secret ID" >&2
+  exit 1
+}
+
+validate_non_empty "$ROLE_ID" "Decoded Role ID"
+validate_non_empty "$SECRET_ID" "Decoded Secret ID"
 
 echo "=== Configuring OpenBao Agent ==="
 echo "  OpenBao: $OPENBAO_ADDR"

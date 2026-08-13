@@ -19,32 +19,56 @@ log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $(date '+%H:%M:%S') $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $(date '+%H:%M:%S') $*" >&2; }
 
-# Default values
-HEADSCALE_VERSION="0.23.0"
-SERVER_URL=""
-BASE_DOMAIN=""
-ENABLE_DERP=false
+# Read inputs from environment variables with sensible defaults
+HEADSCALE_VERSION="${HEADSCALE_VERSION:-0.23.0}"
+SERVER_URL="${SERVER_URL:-}"
+BASE_DOMAIN="${BASE_DOMAIN:-}"
+ENABLE_DERP="${ENABLE_DERP:-false}"
 
-# Parse arguments
-while [[ $# -gt 0 ]]; do
-    case $1 in
-        --version) HEADSCALE_VERSION="$2"; shift 2 ;;
-        --server-url) SERVER_URL="$2"; shift 2 ;;
-        --base-domain) BASE_DOMAIN="$2"; shift 2 ;;
-        --enable-derp) ENABLE_DERP=true; shift ;;
-        *) log_error "Unknown option: $1"; exit 1 ;;
-    esac
-done
-
-if [[ -z "$SERVER_URL" ]]; then
-    log_error "Server URL is required (--server-url)"
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    log_error "$desc is required"
     exit 1
-fi
+  fi
+}
 
-if [[ -z "$BASE_DOMAIN" ]]; then
-    log_error "Base domain is required (--base-domain)"
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    log_error "Invalid $desc: $val"
     exit 1
-fi
+  fi
+}
+
+validate_url() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$' "$desc"
+}
+
+validate_domain() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-z0-9][a-z0-9.-]*$' "$desc"
+}
+
+validate_bool() {
+  local val="$1" desc="$2"
+  validate_regex "$val" '^(true|false)$' "$desc"
+}
+
+validate_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9._-]+)?$' "$desc"
+}
+
+validate_url "$SERVER_URL" "Server URL"
+validate_domain "$BASE_DOMAIN" "Base domain"
+validate_bool "$ENABLE_DERP" "DERP enabled"
+validate_version "$HEADSCALE_VERSION" "Headscale version"
 
 log_info "Installing Headscale v$HEADSCALE_VERSION"
 log_info "  Server URL: $SERVER_URL"
