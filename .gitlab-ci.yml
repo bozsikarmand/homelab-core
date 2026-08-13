@@ -34,7 +34,6 @@ terraform-validate:
     - cd infrastructure/terraform/modules/$MODULE
     - tofu init -backend=false
     - tofu validate
-  allow_failure: true  # Some modules need provider config to fully validate
 
 terraform-fmt:
   stage: validate
@@ -66,7 +65,6 @@ secret-scan:
     - podman
   script:
     - docker run --rm -v "$PWD:/repo" trufflesecurity/trufflehog:latest filesystem /repo --only-verified
-  allow_failure: true
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_PIPELINE_SOURCE == "web"
