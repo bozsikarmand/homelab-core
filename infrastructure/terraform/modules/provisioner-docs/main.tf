@@ -62,9 +62,19 @@ resource "null_resource" "install_docs" {
     bastion_private_key = var.bastion_private_key_path != "" ? file(var.bastion_private_key_path) : null
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+DOCS_REPO_URL='${replace(var.docs_repo_url, "'", "'\\''")}'
+DOCS_BRANCH='${replace(var.docs_branch, "'", "'\\''")}'
+NODE_VERSION='${replace(var.node_version, "'", "'\\''")}'
+DOCS_DOMAIN='${replace(var.docs_domain, "'", "'\\''")}'
+EOF
+    destination = "/tmp/docs.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "sudo /tmp/docs-scripts/install-docs.sh '${var.docs_repo_url}' '${var.docs_branch}' '${var.node_version}' '${var.docs_domain}'",
+      "set -a; . /tmp/docs.env; set +a; sudo /tmp/docs-scripts/install-docs.sh; shred -u /tmp/docs.env 2>/dev/null || rm -f /tmp/docs.env",
     ]
   }
 }

@@ -17,16 +17,40 @@ log_info() { echo -e "${BLUE}[INFO]${NC} $(date '+%H:%M:%S') $*"; }
 log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $(date '+%H:%M:%S') $*" >&2; }
 
-HEADPLANE_VERSION="0.6.1"
-HEADSCALE_URL="http://localhost:8080"
+HEADPLANE_VERSION="${HEADPLANE_VERSION:-0.6.1}"
+HEADSCALE_URL="${HEADSCALE_URL:-http://localhost:8080}"
 
-while [[ $# -gt 0 ]]; do
-    case $1 in
-        --version) HEADPLANE_VERSION="$2"; shift 2 ;;
-        --headscale-url) HEADSCALE_URL="$2"; shift 2 ;;
-        *) log_error "Unknown option: $1"; exit 1 ;;
-    esac
-done
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    log_error "$desc is required"
+    exit 1
+  fi
+}
+
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    log_error "Invalid $desc: $val"
+    exit 1
+  fi
+}
+
+validate_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9._-]+)?$' "$desc"
+}
+
+validate_url() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$' "$desc"
+}
+
+validate_version "$HEADPLANE_VERSION" "Headplane version"
+validate_url "$HEADSCALE_URL" "Headscale URL"
 
 log_info "Installing Headplane v$HEADPLANE_VERSION"
 

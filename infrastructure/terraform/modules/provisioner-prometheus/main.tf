@@ -103,9 +103,21 @@ resource "null_resource" "install_prometheus" {
     bastion_private_key = local.bastion_config != null ? local.bastion_config.private_key : null
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+PROMETHEUS_RETENTION='${replace(var.prometheus_retention, "'", "'\\''")}'
+GRAFANA_ADMIN_USER='${replace(var.grafana_admin_user, "'", "'\\''")}'
+GRAFANA_ADMIN_PASSWORD_B64='${base64encode(var.grafana_admin_password)}'
+ORCHESTRATOR_HOST='${replace(var.orchestrator_host, "'", "'\\''")}'
+DOMAIN='${replace(var.domain, "'", "'\\''")}'
+DASHBOARD_FILE='${replace(var.dashboard_json_path != "" ? "/tmp/homelab-dashboard.json" : "", "'", "'\\''")}'
+EOF
+    destination = "/tmp/prometheus.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "/tmp/install-prometheus.sh --grafana-admin-user '${var.grafana_admin_user}' --grafana-admin-password '${var.grafana_admin_password}' --retention '${var.prometheus_retention}'${var.orchestrator_host != "" ? " --orchestrator-host '${var.orchestrator_host}'" : ""}${var.domain != "" ? " --domain '${var.domain}'" : ""}${var.dashboard_json_path != "" ? " --dashboard-file /tmp/homelab-dashboard.json" : ""}",
+      "set -a; . /tmp/prometheus.env; set +a; /tmp/install-prometheus.sh; shred -u /tmp/prometheus.env 2>/dev/null || rm -f /tmp/prometheus.env",
     ]
   }
 }

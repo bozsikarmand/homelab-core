@@ -7,14 +7,32 @@ set -euo pipefail
 LOG_FILE="/var/log/openbao-agent-install.log"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
-OPENBAO_VERSION="2.1.0"
+OPENBAO_VERSION="${OPENBAO_VERSION:-2.1.0}"
 
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --version) OPENBAO_VERSION="$2"; shift 2 ;;
-    *) echo "ERROR: Unknown option: $1" >&2; exit 1 ;;
-  esac
-done
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    echo "ERROR: $desc is required" >&2
+    exit 1
+  fi
+}
+
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    echo "ERROR: Invalid $desc: $val" >&2
+    exit 1
+  fi
+}
+
+validate_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9._-]+)?$' "$desc"
+}
+
+validate_version "$OPENBAO_VERSION" "OpenBao version"
 
 echo "=== Installing OpenBao Agent v${OPENBAO_VERSION} ==="
 

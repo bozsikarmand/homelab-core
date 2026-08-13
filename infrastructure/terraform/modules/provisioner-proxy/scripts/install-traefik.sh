@@ -19,41 +19,86 @@ log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $(date '+%H:%M:%S') $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $(date '+%H:%M:%S') $*" >&2; }
 
-# Default values
-TRAEFIK_VERSION="3.2.3"
-TRAEFIK_CONFIG_DIR="/etc/traefik"
-DOMAIN=""
-CLOUDFLARE_ONLY=false
+# Read inputs from environment variables with sensible defaults
+TRAEFIK_VERSION="${TRAEFIK_VERSION:-3.2.3}"
+TRAEFIK_CONFIG_DIR="${TRAEFIK_CONFIG_DIR:-/etc/traefik}"
+DOMAIN="${DOMAIN:-}"
+CLOUDFLARE_ONLY="${CLOUDFLARE_ONLY:-false}"
 CF_ORIGIN_CERT=""
 CF_ORIGIN_KEY=""
-CF_ORIGIN_CERT_FILE=""
-CF_ORIGIN_KEY_FILE=""
-HTTP_PROVIDER_URL=""
+CF_ORIGIN_CERT_FILE="${CF_ORIGIN_CERT_FILE:-}"
+CF_ORIGIN_KEY_FILE="${CF_ORIGIN_KEY_FILE:-}"
+HTTP_PROVIDER_URL="${HTTP_PROVIDER_URL:-}"
 
-# Parse arguments
-while [[ $# -gt 0 ]]; do
-    case $1 in
-        --version) TRAEFIK_VERSION="$2"; shift 2 ;;
-        --config-dir) TRAEFIK_CONFIG_DIR="$2"; shift 2 ;;
-        --domain) DOMAIN="$2"; shift 2 ;;
-        --cloudflare-only) CLOUDFLARE_ONLY=true; shift ;;
-        --cf-origin-cert) CF_ORIGIN_CERT="$2"; shift 2 ;;
-        --cf-origin-key) CF_ORIGIN_KEY="$2"; shift 2 ;;
-        --cf-origin-cert-file) CF_ORIGIN_CERT_FILE="$2"; shift 2 ;;
-        --cf-origin-key-file) CF_ORIGIN_KEY_FILE="$2"; shift 2 ;;
-        --http-provider-url) HTTP_PROVIDER_URL="$2"; shift 2 ;;
-        *) log_error "Unknown option: $1"; exit 1 ;;
-    esac
-done
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    log_error "$desc is required"
+    exit 1
+  fi
+}
+
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    log_error "Invalid $desc: $val"
+    exit 1
+  fi
+}
+
+validate_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9._-]+)?$' "$desc"
+}
+
+validate_path() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^/[a-zA-Z0-9_./-]+$' "$desc"
+}
+
+validate_domain_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  validate_regex "$val" '^[a-z0-9][a-z0-9.-]*$' "$desc"
+}
+
+validate_bool() {
+  local val="$1" desc="$2"
+  validate_regex "$val" '^(true|false)$' "$desc"
+}
+
+validate_url_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  validate_regex "$val" '^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$' "$desc"
+}
+
+validate_version "$TRAEFIK_VERSION" "Traefik version"
+validate_path "$TRAEFIK_CONFIG_DIR" "Traefik config directory"
+validate_domain_optional "$DOMAIN" "Domain"
+validate_bool "$CLOUDFLARE_ONLY" "cloudflare-only"
+validate_url_optional "$HTTP_PROVIDER_URL" "HTTP provider URL"
 
 # Read certificates from files if provided
 if [[ -n "$CF_ORIGIN_CERT_FILE" ]] && [[ -f "$CF_ORIGIN_CERT_FILE" ]]; then
     CF_ORIGIN_CERT=$(cat "$CF_ORIGIN_CERT_FILE")
-    log_info "Read Cloudflare Origin Certificate from file"
+    # Ignore placeholder files written when no certificate was supplied
+    if [[ "$CF_ORIGIN_CERT" == "# No certificate provided" ]]; then
+        CF_ORIGIN_CERT=""
+    else
+        log_info "Read Cloudflare Origin Certificate from file"
+    fi
 fi
 if [[ -n "$CF_ORIGIN_KEY_FILE" ]] && [[ -f "$CF_ORIGIN_KEY_FILE" ]]; then
     CF_ORIGIN_KEY=$(cat "$CF_ORIGIN_KEY_FILE")
-    log_info "Read Cloudflare Origin Key from file"
+    if [[ "$CF_ORIGIN_KEY" == "# No key provided" ]]; then
+        CF_ORIGIN_KEY=""
+    else
+        log_info "Read Cloudflare Origin Key from file"
+    fi
 fi
 
 log_info "Installing Traefik v$TRAEFIK_VERSION"

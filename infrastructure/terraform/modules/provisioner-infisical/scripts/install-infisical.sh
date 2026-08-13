@@ -17,17 +17,41 @@ log_info() { echo -e "${BLUE}[INFO]${NC} $(date '+%H:%M:%S') $*"; }
 log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $(date '+%H:%M:%S') $*" >&2; }
 
-DOMAIN=""
-SITE_URL=""
+DOMAIN="${DOMAIN:-}"
+SITE_URL="${SITE_URL:-}"
 INFISICAL_DIR="/opt/infisical"
 
-while [[ $# -gt 0 ]]; do
-    case $1 in
-        --domain) DOMAIN="$2"; shift 2 ;;
-        --site-url) SITE_URL="$2"; shift 2 ;;
-        *) log_error "Unknown option: $1"; exit 1 ;;
-    esac
-done
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    log_error "$desc is required"
+    exit 1
+  fi
+}
+
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    log_error "Invalid $desc: $val"
+    exit 1
+  fi
+}
+
+validate_domain() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-z0-9][a-z0-9.-]*$' "$desc"
+}
+
+validate_url() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$' "$desc"
+}
+
+validate_domain "$DOMAIN" "Domain"
+validate_url "$SITE_URL" "Site URL"
 
 log_info "Installing Infisical..."
 log_info "Domain: $DOMAIN"

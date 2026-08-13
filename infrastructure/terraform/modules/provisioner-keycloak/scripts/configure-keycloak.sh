@@ -1,48 +1,78 @@
 #!/bin/bash
 set -euo pipefail
 
-# Parse arguments
-REALM=""
-CLIENT_ID=""
-REDIRECT_URIS=""
-ADMIN_USER="admin"
-ADMIN_PASSWORD=""
-ORCHESTRATOR_ADMIN_EMAIL=""
-ORCHESTRATOR_ADMIN_PASSWORD=""
-ORCHESTRATOR_URL=""
+# Read inputs from environment variables with sensible defaults
+REALM="${REALM:-}"
+CLIENT_ID="${CLIENT_ID:-}"
+REDIRECT_URIS="${REDIRECT_URIS:-}"
+ADMIN_USER="${ADMIN_USER:-admin}"
+ADMIN_PASSWORD_B64="${ADMIN_PASSWORD_B64:-}"
+ORCHESTRATOR_ADMIN_EMAIL="${ORCHESTRATOR_ADMIN_EMAIL:-}"
+ORCHESTRATOR_ADMIN_PASSWORD="${ORCHESTRATOR_ADMIN_PASSWORD:-}"
+ORCHESTRATOR_URL="${ORCHESTRATOR_URL:-}"
 
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --realm) REALM="$2"; shift 2 ;;
-    --client-id) CLIENT_ID="$2"; shift 2 ;;
-    --redirect-uris) REDIRECT_URIS="$2"; shift 2 ;;
-    --admin-user) ADMIN_USER="$2"; shift 2 ;;
-    --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
-    --orchestrator-admin-email) ORCHESTRATOR_ADMIN_EMAIL="$2"; shift 2 ;;
-    --orchestrator-admin-password) ORCHESTRATOR_ADMIN_PASSWORD="$2"; shift 2 ;;
-    --orchestrator-url) ORCHESTRATOR_URL="$2"; shift 2 ;;
-    *) echo "Unknown option: $1"; exit 1 ;;
-  esac
-done
-
-# Validate identifier (alphanumeric, hyphen, underscore only)
-validate_identifier() {
-  if ! [[ "$1" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-    echo "ERROR: Invalid identifier: $1 (only alphanumeric, hyphen, underscore allowed)" >&2
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    echo "ERROR: $desc is required" >&2
     exit 1
   fi
 }
 
-if [[ -z "$REALM" || -z "$ADMIN_PASSWORD" ]]; then
-  echo "Usage: $0 --realm <realm> --admin-password <password> [--client-id <client>] [--redirect-uris <uris>]"
-  exit 1
-fi
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    echo "ERROR: Invalid $desc: $val" >&2
+    exit 1
+  fi
+}
 
-validate_identifier "$REALM"
-validate_identifier "$ADMIN_USER"
-if [[ -n "$CLIENT_ID" ]]; then
-  validate_identifier "$CLIENT_ID"
-fi
+validate_identifier() {
+  local val="$1" desc="$2"
+  if [[ -n "$val" && ! "$val" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+    echo "ERROR: Invalid $desc: $val (only alphanumeric, hyphen, underscore allowed)" >&2
+    exit 1
+  fi
+}
+
+validate_url() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$' "$desc"
+}
+
+validate_url_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  validate_url "$val" "$desc"
+}
+
+validate_redirect_uris_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  IFS=',' read -ra uris <<< "$val"
+  for uri in "${uris[@]}"; do
+    uri=$(echo "$uri" | xargs)
+    [[ -z "$uri" ]] && continue
+    validate_url "$uri" "$desc URI"
+  done
+}
+
+validate_identifier "$REALM" "realm"
+validate_identifier "$ADMIN_USER" "admin user"
+validate_identifier "$CLIENT_ID" "client id"
+validate_redirect_uris_optional "$REDIRECT_URIS" "redirect URIs"
+validate_url_optional "$ORCHESTRATOR_URL" "orchestrator URL"
+validate_non_empty "$ADMIN_PASSWORD_B64" "Admin password (base64)"
+
+# Decode secret input safely
+ADMIN_PASSWORD=$(printf '%s' "$ADMIN_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+  echo "ERROR: Failed to decode admin password" >&2
+  exit 1
+}
+
+validate_non_empty "$ADMIN_PASSWORD" "Decoded admin password"
 
 echo "Configuring Keycloak realm: ${REALM}..."
 
@@ -96,6 +126,21 @@ for role in admin operator viewer; do
   podman exec keycloak /opt/keycloak/bin/kcadm.sh create roles -r "${REALM}" -s name="${role}" 2>/dev/null || true
 done
 
+# Enable MFA (OTP) requirement for the realm.
+# Users without configured OTP will be prompted to set it up at next login.
+echo "Enabling MFA (OTP) requirement for realm ${REALM}..."
+podman exec keycloak /opt/keycloak/bin/kcadm.sh update "realms/${REALM}" \
+  -s 'otpPolicyType=totp' \
+  -s 'otpPolicyAlgorithm=HmacSHA1' \
+  -s 'otpPolicyDigits=6' \
+  -s 'otpPolicyInitialCounter=0' \
+  -s 'otpPolicyLookAheadWindow=1' \
+  -s 'otpPolicyPeriod=30' \
+  -s 'otpSupportedApplications=["FreeOTP","Google Authenticator"]' \
+  -s 'requiredCredentials=["password","otp"]' \
+  -s 'browserFlow=browser' \
+  2>/dev/null || echo "WARNING: Failed to update realm MFA settings"
+
 # Migrate orchestrator admin user to Keycloak realm
 if [[ -n "$ORCHESTRATOR_ADMIN_EMAIL" && -n "$ORCHESTRATOR_ADMIN_PASSWORD" ]]; then
   echo "Creating orchestrator admin user in realm ${REALM}..."
@@ -147,14 +192,13 @@ CREDS_DIR="$HOME/.keycloak"
 mkdir -p "$CREDS_DIR"
 chmod 700 "$CREDS_DIR"
 
-cat > "$CREDS_DIR/orchestrator-config.json" << CEOF
-{
-  "realm": "${REALM}",
-  "clientId": "${CLIENT_ID:-homelab-orchestrator}",
-  "adminUser": "${ORCHESTRATOR_ADMIN_EMAIL}",
-  "adminConsole": "https://$(hostname -I | awk '{print $1}'):8443/admin"
-}
-CEOF
+jq -n \
+  --arg realm "$REALM" \
+  --arg clientId "${CLIENT_ID:-homelab-orchestrator}" \
+  --arg adminUser "$ORCHESTRATOR_ADMIN_EMAIL" \
+  --arg adminConsole "https://$(hostname -I | awk '{print $1}'):8443/admin" \
+  '{realm: $realm, clientId: $clientId, adminUser: $adminUser, adminConsole: $adminConsole}' \
+  > "$CREDS_DIR/orchestrator-config.json"
 chmod 600 "$CREDS_DIR/orchestrator-config.json"
 
 echo ""

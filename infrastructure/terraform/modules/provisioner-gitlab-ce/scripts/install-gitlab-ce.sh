@@ -1,0 +1,359 @@
+#!/bin/bash
+set -euo pipefail
+
+# Read inputs from environment variables with sensible defaults
+DOMAIN="${DOMAIN:-}"
+REGISTRY_DOMAIN="${REGISTRY_DOMAIN:-}"
+ADMIN_PASSWORD_B64="${ADMIN_PASSWORD_B64:-}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@example.com}"
+VERSION="${VERSION:-latest}"
+SSH_PORT="${SSH_PORT:-2222}"
+WEB_PORT="${WEB_PORT:-8080}"
+REGISTRY_PORT="${REGISTRY_PORT:-5050}"
+ENABLE_KEYCLOAK="${ENABLE_KEYCLOAK:-false}"
+KEYCLOAK_ISSUER_URL="${KEYCLOAK_ISSUER_URL:-}"
+KEYCLOAK_CLIENT_ID="${KEYCLOAK_CLIENT_ID:-gitlab-ce}"
+KEYCLOAK_CLIENT_SECRET_B64="${KEYCLOAK_CLIENT_SECRET_B64:-}"
+ENABLE_SMTP="${ENABLE_SMTP:-false}"
+SMTP_HOST="${SMTP_HOST:-}"
+SMTP_PORT="${SMTP_PORT:-587}"
+SMTP_USER="${SMTP_USER:-}"
+SMTP_PASSWORD_B64="${SMTP_PASSWORD_B64:-}"
+SMTP_DOMAIN="${SMTP_DOMAIN:-}"
+BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
+RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-}"
+RESTIC_PASSWORD_B64="${RESTIC_PASSWORD_B64:-}"
+RESTIC_AWS_ACCESS_KEY_ID_B64="${RESTIC_AWS_ACCESS_KEY_ID_B64:-}"
+RESTIC_AWS_SECRET_ACCESS_KEY_B64="${RESTIC_AWS_SECRET_ACCESS_KEY_B64:-}"
+
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    echo "ERROR: $desc is required" >&2
+    exit 1
+  fi
+}
+
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    echo "ERROR: Invalid $desc: $val" >&2
+    exit 1
+  fi
+}
+
+validate_domain() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-z0-9][a-z0-9.-]*$' "$desc"
+}
+
+validate_email() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$' "$desc"
+}
+
+validate_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-zA-Z0-9._-]+$' "$desc"
+}
+
+validate_port() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+$' "$desc"
+  if (( 10#$val < 1 || 10#$val > 65535 )); then
+    echo "ERROR: Invalid port in $desc: $val" >&2
+    exit 1
+  fi
+}
+
+validate_bool() {
+  local val="$1" desc="$2"
+  validate_regex "$val" '^(true|false)$' "$desc"
+}
+
+validate_url_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  validate_regex "$val" '^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$' "$desc"
+}
+
+validate_username_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  validate_regex "$val" '^[a-zA-Z0-9._@-]+$' "$desc"
+}
+
+validate_retention() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+$' "$desc"
+}
+
+validate_restic_repo_optional() {
+  local val="$1" desc="$2"
+  [[ -z "$val" ]] && return 0
+  validate_regex "$val" '^[a-zA-Z0-9_:.@/%-]+$' "$desc"
+}
+
+# Decode secret inputs safely
+decode_b64() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    echo ""
+    return 0
+  fi
+  printf '%s' "$val" | base64 -d 2>/dev/null || {
+    echo "ERROR: Failed to decode $desc" >&2
+    exit 1
+  }
+}
+
+ADMIN_PASSWORD=$(decode_b64 "$ADMIN_PASSWORD_B64" "admin password")
+KEYCLOAK_CLIENT_SECRET=$(decode_b64 "$KEYCLOAK_CLIENT_SECRET_B64" "Keycloak client secret")
+SMTP_PASSWORD=$(decode_b64 "$SMTP_PASSWORD_B64" "SMTP password")
+RESTIC_PASSWORD=$(decode_b64 "$RESTIC_PASSWORD_B64" "Restic password")
+RESTIC_AWS_ACCESS_KEY_ID=$(decode_b64 "$RESTIC_AWS_ACCESS_KEY_ID_B64" "Restic AWS access key ID")
+RESTIC_AWS_SECRET_ACCESS_KEY=$(decode_b64 "$RESTIC_AWS_SECRET_ACCESS_KEY_B64" "Restic AWS secret access key")
+
+validate_domain "$DOMAIN" "Domain"
+validate_domain "$REGISTRY_DOMAIN" "Registry domain"
+validate_non_empty "$ADMIN_PASSWORD" "Decoded admin password"
+validate_email "$ADMIN_EMAIL" "Admin email"
+validate_version "$VERSION" "GitLab version"
+validate_port "$SSH_PORT" "SSH port"
+validate_port "$WEB_PORT" "Web port"
+validate_port "$REGISTRY_PORT" "Registry port"
+validate_bool "$ENABLE_KEYCLOAK" "enable-keycloak"
+validate_bool "$ENABLE_SMTP" "enable-smtp"
+validate_retention "$BACKUP_RETENTION_DAYS" "Backup retention days"
+validate_restic_repo_optional "$RESTIC_REPOSITORY" "Restic repository"
+
+if [[ "$ENABLE_KEYCLOAK" == "true" ]]; then
+  validate_url_optional "$KEYCLOAK_ISSUER_URL" "Keycloak issuer URL"
+  validate_non_empty "$KEYCLOAK_CLIENT_ID" "Keycloak client ID"
+  validate_non_empty "$KEYCLOAK_CLIENT_SECRET" "Keycloak client secret"
+fi
+
+if [[ "$ENABLE_SMTP" == "true" ]]; then
+  validate_domain "$SMTP_HOST" "SMTP host"
+  validate_port "$SMTP_PORT" "SMTP port"
+  validate_username_optional "$SMTP_USER" "SMTP user"
+  validate_non_empty "$SMTP_PASSWORD" "SMTP password"
+fi
+
+if [[ -n "$RESTIC_REPOSITORY" ]]; then
+  validate_non_empty "$RESTIC_PASSWORD" "Restic password"
+fi
+
+# Detect OS
+if [[ -f /etc/os-release ]]; then
+  source /etc/os-release
+else
+  echo "ERROR: Cannot detect OS"
+  exit 1
+fi
+
+install_deps() {
+  echo "Installing dependencies..."
+  if [[ "$ID" == "ol" || "$ID" == "centos" || "$ID" == "rhel" || "$ID" == "rocky" || "$ID" == "almalinux" ]]; then
+    dnf config-manager --enable ol9_developer_EPEL || dnf install -y oracle-epel-release-el9
+    dnf install -y podman podman-compose firewalld curl jq
+  elif [[ "$ID" == "debian" || "$ID" == "ubuntu" ]]; then
+    apt-get update
+    apt-get install -y podman podman-compose firewalld curl jq
+  else
+    echo "ERROR: Unsupported OS: $ID"
+    exit 1
+  fi
+}
+
+configure_firewall() {
+  echo "Configuring firewall..."
+  systemctl enable --now firewalld
+  firewall-cmd --permanent --add-port=${WEB_PORT}/tcp
+  firewall-cmd --permanent --add-port=${REGISTRY_PORT}/tcp
+  firewall-cmd --permanent --add-port=${SSH_PORT}/tcp
+  firewall-cmd --reload
+}
+
+build_omnibus_config() {
+  local config=""
+  config="external_url 'https://${DOMAIN}';"
+  config="${config} nginx['listen_https'] = false;"
+  config="${config} nginx['listen_port'] = 80;"
+  config="${config} gitlab_rails['gitlab_shell_ssh_port'] = ${SSH_PORT};"
+  config="${config} gitlab_rails['initial_root_password'] = '${ADMIN_PASSWORD}';"
+  config="${config} gitlab_rails['display_initial_root_password'] = false;"
+  config="${config} gitlab_rails['signup_enabled'] = false;"
+  config="${config} gitlab_rails['signin_enabled'] = true;"
+
+  # Enable comprehensive audit logging
+  config="${config} gitlab_rails['audit_event_logging_enabled'] = true;"
+  config="${config} gitlab_rails['audit_event_type_filters'] = ['all'];"
+  config="${config} gitlab_rails['audit_event_streaming_enabled'] = false;"
+
+  if [[ "$ENABLE_KEYCLOAK" == true && -n "$KEYCLOAK_CLIENT_SECRET" ]]; then
+    config="${config} gitlab_rails['omniauth_providers'] = [{"
+    config="${config}   name: 'openid_connect',"
+    config="${config}   label: 'Homelab SSO',"
+    config="${config}   args: {"
+    config="${config}     name: 'openid_connect',"
+    config="${config}     scope: ['openid','profile','email'],"
+    config="${config}     response_type: 'code',"
+    config="${config}     issuer: '${KEYCLOAK_ISSUER_URL}',"
+    config="${config}     discovery: true,"
+    config="${config}     client_auth_method: 'query',"
+    config="${config}     uid_field: 'sub',"
+    config="${config}     send_scope_to_token_endpoint: false,"
+    config="${config}     client_options: {"
+    config="${config}       identifier: '${KEYCLOAK_CLIENT_ID}',"
+    config="${config}       secret: '${KEYCLOAK_CLIENT_SECRET}',"
+    config="${config}       redirect_uri: 'https://${DOMAIN}/users/auth/openid_connect/callback',"
+    config="${config}       end_session_endpoint: '${KEYCLOAK_ISSUER_URL}/protocol/openid-connect/logout'"
+    config="${config}     }"
+    config="${config}   }"
+    config="${config} }];"
+    config="${config} gitlab_rails['omniauth_auto_sign_in_with_provider'] = 'openid_connect';"
+    config="${config} gitlab_rails['omniauth_block_auto_created_users'] = false;"
+    config="${config} gitlab_rails['omniauth_allow_single_sign_on'] = ['openid_connect'];"
+  fi
+
+  if [[ -n "$SMTP_HOST" ]]; then
+    config="${config} gitlab_rails['smtp_enable'] = true;"
+    config="${config} gitlab_rails['smtp_address'] = '${SMTP_HOST}';"
+    config="${config} gitlab_rails['smtp_port'] = ${SMTP_PORT};"
+    config="${config} gitlab_rails['smtp_user_name'] = '${SMTP_USER}';"
+    config="${config} gitlab_rails['smtp_password'] = '${SMTP_PASSWORD}';"
+    config="${config} gitlab_rails['smtp_domain'] = '${SMTP_DOMAIN:-$DOMAIN}';"
+    config="${config} gitlab_rails['smtp_authentication'] = 'login';"
+    config="${config} gitlab_rails['smtp_enable_starttls_auto'] = true;"
+    config="${config} gitlab_rails['gitlab_email_from'] = '${ADMIN_EMAIL}';"
+    config="${config} gitlab_rails['gitlab_email_reply_to'] = '${ADMIN_EMAIL}';"
+  fi
+
+  # Registry config
+  config="${config} registry_external_url 'https://${REGISTRY_DOMAIN}';"
+  config="${config} registry_nginx['listen_https'] = false;"
+  config="${config} registry_nginx['listen_port'] = 5050;"
+
+  echo "$config"
+}
+
+deploy_gitlab() {
+  echo "Deploying GitLab CE..."
+  mkdir -p /opt/gitlab-ce/{config,logs,data}
+  chown -R ${USER}:${USER} /opt/gitlab-ce
+
+  local omnibus_config
+  omnibus_config=$(build_omnibus_config)
+
+  cat >/opt/gitlab-ce/podman-compose.yml <<EOF
+services:
+  gitlab:
+    image: gitlab/gitlab-ce:${VERSION}
+    container_name: gitlab-ce
+    hostname: ${DOMAIN}
+    restart: unless-stopped
+    # privileged is required by GitLab Omnibus for package installation and
+    # system-level operations. no-new-privileges prevents processes from
+    # gaining additional privileges via setuid binaries.
+    privileged: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      GITLAB_ROOT_PASSWORD: ${ADMIN_PASSWORD}
+      GITLAB_ROOT_EMAIL: ${ADMIN_EMAIL}
+      EXTERNAL_URL: https://${DOMAIN}
+      GITLAB_OMNIBUS_CONFIG: |
+        ${omnibus_config}
+    ports:
+      - "${WEB_PORT}:80"
+      - "${REGISTRY_PORT}:5050"
+      - "${SSH_PORT}:22"
+    volumes:
+      - /opt/gitlab-ce/config:/etc/gitlab
+      - /opt/gitlab-ce/logs:/var/log/gitlab
+      - /opt/gitlab-ce/data:/var/opt/gitlab
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/gitlab/bin/gitlab-healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+EOF
+
+  cd /opt/gitlab-ce
+  podman-compose down || true
+  podman-compose up -d
+
+  # Enable linger for the deploy user so containers survive logout
+  loginctl enable-linger ${USER}
+}
+
+wait_for_gitlab() {
+  echo "Waiting for GitLab CE to become ready..."
+  local max_attempts=60
+  local attempt=1
+  while [[ $attempt -le $max_attempts ]]; do
+    if curl -fsS "http://localhost:${WEB_PORT}/users/sign_in" >/dev/null 2>&1; then
+      echo "GitLab CE is ready"
+      return 0
+    fi
+    echo "Attempt $attempt/$max_attempts - GitLab not ready yet..."
+    sleep 10
+    attempt=$((attempt + 1))
+  done
+  echo "ERROR: GitLab CE did not become ready in time"
+  podman logs gitlab-ce --tail 50 || true
+  return 1
+}
+
+configure_backup() {
+  echo "Configuring GitLab CE backup..."
+
+  # Install Restic if remote backup is configured
+  if [[ -n "$RESTIC_REPOSITORY" ]]; then
+    dnf install -y restic || true
+  fi
+
+  # Copy backup script to host
+  cp /opt/install/scripts/backup-gitlab.sh /opt/gitlab-ce/backup-gitlab.sh
+  chmod +x /opt/gitlab-ce/backup-gitlab.sh
+
+  # Create backup environment file
+  cat >/opt/gitlab-ce/backup.env <<EOF
+BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS}
+RESTIC_REPOSITORY=${RESTIC_REPOSITORY}
+RESTIC_PASSWORD=${RESTIC_PASSWORD}
+AWS_ACCESS_KEY_ID=${RESTIC_AWS_ACCESS_KEY_ID}
+AWS_SECRET_ACCESS_KEY=${RESTIC_AWS_SECRET_ACCESS_KEY}
+EOF
+  chmod 600 /opt/gitlab-ce/backup.env
+
+  # Daily cron job at 02:00
+  cat >/etc/cron.d/gitlab-ce-backup <<EOF
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+0 2 * * * root source /opt/gitlab-ce/backup.env && /opt/gitlab-ce/backup-gitlab.sh
+EOF
+  chmod 644 /etc/cron.d/gitlab-ce-backup
+
+  echo "GitLab CE backup configured (retention: ${BACKUP_RETENTION_DAYS} days)"
+}
+
+main() {
+  install_deps
+  configure_firewall
+  deploy_gitlab
+  wait_for_gitlab
+  configure_backup
+  echo "GitLab CE deployed successfully at https://${DOMAIN}"
+}
+
+main "$@"

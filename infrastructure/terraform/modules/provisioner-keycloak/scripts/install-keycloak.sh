@@ -1,28 +1,66 @@
 #!/bin/bash
 set -euo pipefail
 
-# Parse arguments
-DOMAIN=""
-ADMIN_USER="admin"
-ADMIN_PASSWORD=""
-DB_PASSWORD=""
-VERSION="26.0"
+# Read inputs from environment variables with sensible defaults
+DOMAIN="${DOMAIN:-}"
+ADMIN_USER="${ADMIN_USER:-admin}"
+ADMIN_PASSWORD_B64="${ADMIN_PASSWORD_B64:-}"
+DB_PASSWORD_B64="${DB_PASSWORD_B64:-}"
+VERSION="${VERSION:-26.0}"
 
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --domain) DOMAIN="$2"; shift 2 ;;
-    --admin-user) ADMIN_USER="$2"; shift 2 ;;
-    --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
-    --db-password) DB_PASSWORD="$2"; shift 2 ;;
-    --version) VERSION="$2"; shift 2 ;;
-    *) echo "Unknown option: $1"; exit 1 ;;
-  esac
-done
+# Strict input validators
+validate_non_empty() {
+  local val="$1" desc="$2"
+  if [[ -z "$val" ]]; then
+    echo "ERROR: $desc is required" >&2
+    exit 1
+  fi
+}
 
-if [[ -z "$DOMAIN" || -z "$ADMIN_PASSWORD" || -z "$DB_PASSWORD" ]]; then
-  echo "Usage: $0 --domain <domain> --admin-password <password> --db-password <password> [--admin-user <user>] [--version <version>]"
+validate_regex() {
+  local val="$1" regex="$2" desc="$3"
+  if [[ ! "$val" =~ $regex ]]; then
+    echo "ERROR: Invalid $desc: $val" >&2
+    exit 1
+  fi
+}
+
+validate_domain() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-z0-9][a-z0-9.-]*$' "$desc"
+}
+
+validate_username() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[a-z_][a-z0-9_-]*$' "$desc"
+}
+
+validate_version() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9._-]+)?$' "$desc"
+}
+
+validate_domain "$DOMAIN" "Domain"
+validate_username "$ADMIN_USER" "Admin user"
+validate_version "$VERSION" "Keycloak version"
+validate_non_empty "$ADMIN_PASSWORD_B64" "Admin password (base64)"
+validate_non_empty "$DB_PASSWORD_B64" "DB password (base64)"
+
+# Decode secret inputs safely
+ADMIN_PASSWORD=$(printf '%s' "$ADMIN_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+  echo "ERROR: Failed to decode admin password" >&2
   exit 1
-fi
+}
+DB_PASSWORD=$(printf '%s' "$DB_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+  echo "ERROR: Failed to decode DB password" >&2
+  exit 1
+}
+
+validate_non_empty "$ADMIN_PASSWORD" "Decoded admin password"
+validate_non_empty "$DB_PASSWORD" "Decoded DB password"
 
 echo "Installing Keycloak ${VERSION}..."
 

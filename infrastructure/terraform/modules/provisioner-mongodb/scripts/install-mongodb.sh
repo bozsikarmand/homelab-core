@@ -14,20 +14,34 @@ log_info() { echo -e "${BLUE}[INFO]${NC} $(date '+%H:%M:%S') $*"; }
 log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $(date '+%H:%M:%S') $*" >&2; }
 
-# Defaults
-MONGODB_VERSION="8.0"
-ROOT_PASSWORD=""
+# Read inputs from environment variables with sensible defaults
+MONGODB_VERSION="${MONGODB_VERSION:-8.0}"
+ROOT_PASSWORD_B64="${ROOT_PASSWORD_B64:-}"
 
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --version) MONGODB_VERSION="$2"; shift 2 ;;
-    --root-password) ROOT_PASSWORD="$2"; shift 2 ;;
-    *) log_error "Unknown option: $1"; exit 1 ;;
-  esac
-done
+# Validate non-secret inputs
+validate_version() {
+  local val="$1"
+  if [[ -z "$val" || ! "$val" =~ ^[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9._-]+)?$ ]]; then
+    log_error "Invalid MongoDB version: $val"
+    exit 1
+  fi
+}
+
+validate_version "$MONGODB_VERSION"
+
+# Decode secret input safely
+if [[ -z "$ROOT_PASSWORD_B64" ]]; then
+  log_error "ROOT_PASSWORD_B64 environment variable is required"
+  exit 1
+fi
+
+ROOT_PASSWORD=$(printf '%s' "$ROOT_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+  log_error "Failed to decode ROOT_PASSWORD_B64"
+  exit 1
+}
 
 if [[ -z "$ROOT_PASSWORD" ]]; then
-  log_error "Usage: $0 --root-password <password> [--version <version>]"
+  log_error "Decoded root password is empty"
   exit 1
 fi
 

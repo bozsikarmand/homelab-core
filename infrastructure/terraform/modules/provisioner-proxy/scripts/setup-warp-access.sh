@@ -14,7 +14,16 @@ NC='\033[0m'
 log_info() { echo -e "${BLUE}[INFO]${NC} $(date '+%H:%M:%S') $*"; }
 log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
 
+PROXY_HOST="${PROXY_HOST:-}"
 TRAEFIK_CONFIG_DIR="/etc/traefik"
+
+# Validate optional proxy host (kept for backward compatibility, not used operationally)
+if [[ -n "$PROXY_HOST" ]]; then
+  if ! [[ "$PROXY_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]; then
+    echo "ERROR: Invalid proxy host: $PROXY_HOST" >&2
+    exit 1
+  fi
+fi
 
 # Remove old warp-access config if it exists (security: it used to proxy IP access to the dashboard)
 rm -f "$TRAEFIK_CONFIG_DIR/dynamic/warp-access.yml"

@@ -80,9 +80,17 @@ resource "null_resource" "install_mysql" {
     bastion_private_key = local.bastion_config != null ? local.bastion_config.private_key : null
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+MYSQL_VERSION='${replace(var.mysql_version, "'", "'\\''")}'
+ROOT_PASSWORD_B64='${base64encode(var.root_password)}'
+EOF
+    destination = "/tmp/mysql.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "/tmp/install-mysql.sh --version '${var.mysql_version}' --root-password '${var.root_password}'",
+      "set -a; . /tmp/mysql.env; set +a; /tmp/install-mysql.sh; shred -u /tmp/mysql.env 2>/dev/null || rm -f /tmp/mysql.env",
     ]
   }
 }
