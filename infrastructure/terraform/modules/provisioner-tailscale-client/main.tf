@@ -51,18 +51,10 @@ resource "null_resource" "upload_scripts" {
     bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
-  provisioner "file" {
-    content     = <<-EOF
-SSH_USER='${replace(var.ssh_user, "'", "'\\''")}'
-EOF
-    destination = "/tmp/ssh-user.env"
-  }
-
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/ssh-user.env; set +a; sudo mkdir -p /opt/install/scripts",
-      "sudo chown -R \"$SSH_USER\":\"$SSH_USER\" /opt/install",
-      "rm -f /tmp/ssh-user.env",
+      "sudo mkdir -p /opt/install/scripts",
+      "sudo chown -R \"$(whoami):$(whoami)\" /opt/install",
     ]
   }
 
@@ -95,13 +87,13 @@ resource "null_resource" "install_tailscale" {
 
   provisioner "file" {
     content     = <<-EOF
-HEADSCALE_URL='${replace(var.headscale_url, "'", "'\\''")}'
+HEADSCALE_URL=$(printf '%s' '${base64encode(var.headscale_url)}' | base64 -d)
 AUTH_KEY_B64='${base64encode(var.auth_key)}'
-OPERATOR='${replace(var.operator, "'", "'\\''")}'
-TAGS='${replace(local.tags_arg, "'", "'\\''")}'
-ACCEPT_ROUTES='${replace(var.accept_routes ? "true" : "false", "'", "'\\''")}'
-ADVERTISE_ROUTES='${replace(local.advertise_arg, "'", "'\\''")}'
-VERSION='${replace(var.tailscale_version, "'", "'\\''")}'
+OPERATOR=$(printf '%s' '${base64encode(var.operator)}' | base64 -d)
+TAGS=$(printf '%s' '${base64encode(local.tags_arg)}' | base64 -d)
+ACCEPT_ROUTES=$(printf '%s' '${base64encode(var.accept_routes ? "true" : "false")}' | base64 -d)
+ADVERTISE_ROUTES=$(printf '%s' '${base64encode(local.advertise_arg)}' | base64 -d)
+VERSION=$(printf '%s' '${base64encode(var.tailscale_version)}' | base64 -d)
 EOF
     destination = "/tmp/tailscale.env"
   }

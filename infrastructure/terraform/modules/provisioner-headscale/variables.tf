@@ -62,6 +62,13 @@ variable "initial_users" {
   description = "List of initial user names to create"
   type        = list(string)
   default     = []
+
+  validation {
+    condition = alltrue([
+      for user in var.initial_users : can(regex("^[a-zA-Z0-9_-]+$", user))
+    ])
+    error_message = "Each Headscale user name must contain only alphanumeric characters, underscores, and hyphens."
+  }
 }
 
 # SSH Bastion/Jump host configuration

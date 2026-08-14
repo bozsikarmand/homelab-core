@@ -84,8 +84,8 @@ resource "null_resource" "deploy_infisical" {
 
   provisioner "file" {
     content     = <<-EOF
-DOMAIN='${replace(var.domain, "'", "'\\''")}'
-SITE_URL='${replace(var.site_url, "'", "'\\''")}'
+DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
+SITE_URL=$(printf '%s' '${base64encode(var.site_url)}' | base64 -d)
 EOF
     destination = "/tmp/infisical.env"
   }

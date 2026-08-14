@@ -28,7 +28,7 @@ resource "null_resource" "upload_scripts" {
   provisioner "remote-exec" {
     inline = [
       "sudo mkdir -p /opt/install/scripts",
-      "sudo chown -R ${var.ssh_user}:${var.ssh_user} /opt/install",
+      "sudo chown -R \"$(whoami):$(whoami)\" /opt/install",
     ]
   }
 
@@ -73,13 +73,13 @@ resource "null_resource" "install_traefik" {
 
   provisioner "file" {
     content     = <<-EOF
-TRAEFIK_VERSION='${replace(var.traefik_version, "'", "'\\''")}'
-TRAEFIK_CONFIG_DIR='${replace(var.traefik_config_dir, "'", "'\\''")}'
-DOMAIN='${replace(var.domain, "'", "'\\''")}'
-CLOUDFLARE_ONLY='${replace(var.warp_access_enabled ? "false" : "true", "'", "'\\''")}'
-CF_ORIGIN_CERT_FILE='${replace(var.cloudflare_origin_cert != "" && var.cloudflare_origin_key != "" ? "/tmp/cf_origin_cert.pem" : "", "'", "'\\''")}'
-CF_ORIGIN_KEY_FILE='${replace(var.cloudflare_origin_cert != "" && var.cloudflare_origin_key != "" ? "/tmp/cf_origin_key.pem" : "", "'", "'\\''")}'
-HTTP_PROVIDER_URL='${replace(var.http_provider_url, "'", "'\\''")}'
+TRAEFIK_VERSION=$(printf '%s' '${base64encode(var.traefik_version)}' | base64 -d)
+TRAEFIK_CONFIG_DIR=$(printf '%s' '${base64encode(var.traefik_config_dir)}' | base64 -d)
+DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
+CLOUDFLARE_ONLY=$(printf '%s' '${base64encode(var.warp_access_enabled ? "false" : "true")}' | base64 -d)
+CF_ORIGIN_CERT_FILE=$(printf '%s' '${base64encode(var.cloudflare_origin_cert != "" && var.cloudflare_origin_key != "" ? "/tmp/cf_origin_cert.pem" : "")}' | base64 -d)
+CF_ORIGIN_KEY_FILE=$(printf '%s' '${base64encode(var.cloudflare_origin_cert != "" && var.cloudflare_origin_key != "" ? "/tmp/cf_origin_key.pem" : "")}' | base64 -d)
+HTTP_PROVIDER_URL=$(printf '%s' '${base64encode(var.http_provider_url)}' | base64 -d)
 EOF
     destination = "/tmp/traefik.env"
   }
@@ -117,10 +117,17 @@ resource "null_resource" "upload_routing_configs" {
     destination = "/tmp/${each.key}.yml"
   }
 
+  provisioner "file" {
+    content     = <<-EOF
+CONFIG_NAME=$(printf '%s' '${base64encode(each.key)}' | base64 -d)
+TRAEFIK_CONFIG_DIR=$(printf '%s' '${base64encode(var.traefik_config_dir)}' | base64 -d)
+EOF
+    destination = "/tmp/proxy-routing-${each.key}.env"
+  }
+
   provisioner "remote-exec" {
     inline = [
-      "sudo mv /tmp/${each.key}.yml ${var.traefik_config_dir}/dynamic/${each.key}.yml",
-      "sudo chown traefik:traefik ${var.traefik_config_dir}/dynamic/${each.key}.yml",
+      "set -a; . /tmp/proxy-routing-${each.key}.env; set +a; sudo mv /tmp/\"$CONFIG_NAME.yml\" \"$TRAEFIK_CONFIG_DIR/dynamic/$CONFIG_NAME.yml\"; sudo chown traefik:traefik \"$TRAEFIK_CONFIG_DIR/dynamic/$CONFIG_NAME.yml\"; shred -u /tmp/proxy-routing-${each.key}.env 2>/dev/null || rm -f /tmp/proxy-routing-${each.key}.env",
     ]
   }
 }
@@ -181,7 +188,7 @@ resource "null_resource" "setup_warp_access" {
 
   provisioner "file" {
     content     = <<-EOF
-PROXY_HOST='${replace(var.ssh_host, "'", "'\\''")}'
+PROXY_HOST=$(printf '%s' '${base64encode(var.ssh_host)}' | base64 -d)
 EOF
     destination = "/tmp/warp-access.env"
   }

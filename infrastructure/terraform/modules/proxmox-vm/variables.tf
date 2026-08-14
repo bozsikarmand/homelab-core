@@ -240,6 +240,11 @@ variable "cloud_init_user" {
   description = "Cloud-init default user"
   type        = string
   default     = "deploy"
+
+  validation {
+    condition     = can(regex("^[a-z_]([a-z0-9_-]{0,31})$", var.cloud_init_user))
+    error_message = "cloud_init_user must be a valid Linux username (max 32 chars: a-z, 0-9, _, -)."
+  }
 }
 
 variable "cloud_init_ssh_keys" {
@@ -347,6 +352,11 @@ variable "ssh_private_key_path" {
   description = "Path to SSH private key for connecting to VMs"
   type        = string
   default     = "~/.ssh/id_rsa"
+
+  validation {
+    condition     = var.ssh_private_key_path == "~/.ssh/id_rsa" || can(regex("^[-_.~/a-zA-Z0-]+$", var.ssh_private_key_path))
+    error_message = "ssh_private_key_path must be a valid file path (alphanumeric, ., _, -, ~, /)."
+  }
 }
 
 variable "ssh_bastion_key_path" {
@@ -359,4 +369,9 @@ variable "ssh_bastion_user" {
   description = "SSH user for the bastion/jump host"
   type        = string
   default     = "root"
+
+  validation {
+    condition     = can(regex("^[a-z_]([a-z0-9_-]{0,31})$", var.ssh_bastion_user))
+    error_message = "ssh_bastion_user must be a valid Linux username (max 32 chars: a-z, 0-9, _, -)."
+  }
 }

@@ -49,18 +49,10 @@ resource "null_resource" "upload_scripts" {
     bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
   }
 
-  provisioner "file" {
-    content     = <<-EOF
-SSH_USER='${replace(var.ssh_user, "'", "'\\''")}'
-EOF
-    destination = "/tmp/ssh-user.env"
-  }
-
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/ssh-user.env; set +a; sudo mkdir -p /opt/install/scripts",
-      "sudo chown -R \"$SSH_USER\":\"$SSH_USER\" /opt/install",
-      "rm -f /tmp/ssh-user.env",
+      "sudo mkdir -p /opt/install/scripts",
+      "sudo chown -R \"$(whoami):$(whoami)\" /opt/install",
     ]
   }
 
@@ -93,13 +85,13 @@ resource "null_resource" "install_gitlab_runner" {
 
   provisioner "file" {
     content     = <<-EOF
-GITLAB_URL='${replace(var.gitlab_url, "'", "'\\''")}'
+GITLAB_URL=$(printf '%s' '${base64encode(var.gitlab_url)}' | base64 -d)
 RUNNER_TOKEN_B64='${base64encode(var.runner_token)}'
-DESCRIPTION='${replace(var.runner_description, "'", "'\\''")}'
-TAGS='${replace(var.runner_tags, "'", "'\\''")}'
-DOCKER_IMAGE='${replace(var.docker_default_image, "'", "'\\''")}'
-PODMAN_SOCKET='${replace(var.podman_socket_path, "'", "'\\''")}'
-VERSION='${replace(var.runner_version, "'", "'\\''")}'
+DESCRIPTION=$(printf '%s' '${base64encode(var.runner_description)}' | base64 -d)
+TAGS=$(printf '%s' '${base64encode(var.runner_tags)}' | base64 -d)
+DOCKER_IMAGE=$(printf '%s' '${base64encode(var.docker_default_image)}' | base64 -d)
+PODMAN_SOCKET=$(printf '%s' '${base64encode(var.podman_socket_path)}' | base64 -d)
+VERSION=$(printf '%s' '${base64encode(var.runner_version)}' | base64 -d)
 EOF
     destination = "/tmp/gitlab-runner.env"
   }

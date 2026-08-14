@@ -93,26 +93,26 @@ resource "null_resource" "install_gitlab_ce" {
 
   provisioner "file" {
     content     = <<-EOF
-DOMAIN='${replace(var.domain, "'", "'\\''")}'
-REGISTRY_DOMAIN='${replace(var.registry_domain, "'", "'\\''")}'
+DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
+REGISTRY_DOMAIN=$(printf '%s' '${base64encode(var.registry_domain)}' | base64 -d)
 ADMIN_PASSWORD_B64='${base64encode(var.admin_password)}'
-ADMIN_EMAIL='${replace(var.admin_email, "'", "'\\''")}'
-VERSION='${replace(var.gitlab_version, "'", "'\\''")}'
-SSH_PORT='${replace(var.ssh_shell_port, "'", "'\\''")}'
-WEB_PORT='${replace(var.web_host_port, "'", "'\\''")}'
-REGISTRY_PORT='${replace(var.registry_host_port, "'", "'\\''")}'
-ENABLE_KEYCLOAK='${replace(var.enable_keycloak_oidc && var.keycloak_client_secret != "" ? "true" : "false", "'", "'\\''")}'
-KEYCLOAK_ISSUER_URL='${replace(var.keycloak_issuer_url, "'", "'\\''")}'
-KEYCLOAK_CLIENT_ID='${replace(var.keycloak_client_id, "'", "'\\''")}'
+ADMIN_EMAIL=$(printf '%s' '${base64encode(var.admin_email)}' | base64 -d)
+VERSION=$(printf '%s' '${base64encode(var.gitlab_version)}' | base64 -d)
+SSH_PORT=$(printf '%s' '${base64encode(var.ssh_shell_port)}' | base64 -d)
+WEB_PORT=$(printf '%s' '${base64encode(var.web_host_port)}' | base64 -d)
+REGISTRY_PORT=$(printf '%s' '${base64encode(var.registry_host_port)}' | base64 -d)
+ENABLE_KEYCLOAK=$(printf '%s' '${base64encode(var.enable_keycloak_oidc && var.keycloak_client_secret != "" ? "true" : "false")}' | base64 -d)
+KEYCLOAK_ISSUER_URL=$(printf '%s' '${base64encode(var.keycloak_issuer_url)}' | base64 -d)
+KEYCLOAK_CLIENT_ID=$(printf '%s' '${base64encode(var.keycloak_client_id)}' | base64 -d)
 KEYCLOAK_CLIENT_SECRET_B64='${base64encode(var.keycloak_client_secret)}'
-ENABLE_SMTP='${replace(var.smtp_host != "" ? "true" : "false", "'", "'\\''")}'
-SMTP_HOST='${replace(var.smtp_host, "'", "'\\''")}'
-SMTP_PORT='${replace(var.smtp_port, "'", "'\\''")}'
-SMTP_USER='${replace(var.smtp_user, "'", "'\\''")}'
+ENABLE_SMTP=$(printf '%s' '${base64encode(var.smtp_host != "" ? "true" : "false")}' | base64 -d)
+SMTP_HOST=$(printf '%s' '${base64encode(var.smtp_host)}' | base64 -d)
+SMTP_PORT=$(printf '%s' '${base64encode(var.smtp_port)}' | base64 -d)
+SMTP_USER=$(printf '%s' '${base64encode(var.smtp_user)}' | base64 -d)
 SMTP_PASSWORD_B64='${base64encode(var.smtp_password)}'
-SMTP_DOMAIN='${replace(var.smtp_domain, "'", "'\\''")}'
-BACKUP_RETENTION_DAYS='${replace(var.backup_retention_days, "'", "'\\''")}'
-RESTIC_REPOSITORY='${replace(var.restic_repository, "'", "'\\''")}'
+SMTP_DOMAIN=$(printf '%s' '${base64encode(var.smtp_domain)}' | base64 -d)
+BACKUP_RETENTION_DAYS=$(printf '%s' '${base64encode(var.backup_retention_days)}' | base64 -d)
+RESTIC_REPOSITORY=$(printf '%s' '${base64encode(var.restic_repository)}' | base64 -d)
 RESTIC_PASSWORD_B64='${base64encode(var.restic_password)}'
 RESTIC_AWS_ACCESS_KEY_ID_B64='${base64encode(var.restic_aws_access_key_id)}'
 RESTIC_AWS_SECRET_ACCESS_KEY_B64='${base64encode(var.restic_aws_secret_access_key)}'

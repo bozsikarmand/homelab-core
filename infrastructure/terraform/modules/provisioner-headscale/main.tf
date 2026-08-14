@@ -27,7 +27,7 @@ resource "null_resource" "upload_scripts" {
   provisioner "remote-exec" {
     inline = [
       "sudo mkdir -p /opt/install/scripts",
-      "sudo chown -R ${var.ssh_user}:${var.ssh_user} /opt/install",
+      "sudo chown -R \"$(whoami):$(whoami)\" /opt/install",
     ]
   }
 
@@ -60,10 +60,10 @@ resource "null_resource" "install_headscale" {
 
   provisioner "file" {
     content     = <<-EOF
-HEADSCALE_VERSION='${replace(var.headscale_version, "'", "'\\''")}'
-SERVER_URL='${replace(var.server_url, "'", "'\\''")}'
-BASE_DOMAIN='${replace(var.base_domain, "'", "'\\''")}'
-ENABLE_DERP='${replace(var.derp_enabled ? "true" : "false", "'", "'\\''")}'
+HEADSCALE_VERSION=$(printf '%s' '${base64encode(var.headscale_version)}' | base64 -d)
+SERVER_URL=$(printf '%s' '${base64encode(var.server_url)}' | base64 -d)
+BASE_DOMAIN=$(printf '%s' '${base64encode(var.base_domain)}' | base64 -d)
+ENABLE_DERP=$(printf '%s' '${base64encode(var.derp_enabled ? "true" : "false")}' | base64 -d)
 EOF
     destination = "/tmp/headscale.env"
   }
@@ -93,8 +93,8 @@ resource "null_resource" "install_headplane" {
 
   provisioner "file" {
     content     = <<-EOF
-HEADPLANE_VERSION='${replace(var.ui_version, "'", "'\\''")}'
-HEADSCALE_URL='${replace(var.server_url, "'", "'\\''")}'
+HEADPLANE_VERSION=$(printf '%s' '${base64encode(var.ui_version)}' | base64 -d)
+HEADSCALE_URL=$(printf '%s' '${base64encode(var.server_url)}' | base64 -d)
 EOF
     destination = "/tmp/headplane.env"
   }
@@ -125,7 +125,7 @@ resource "null_resource" "create_users" {
 
   provisioner "file" {
     content     = <<-EOF
-HEADSCALE_USER='${replace(each.value, "'", "'\\''")}'
+HEADSCALE_USER=$(printf '%s' '${base64encode(each.value)}' | base64 -d)
 EOF
     destination = "/tmp/headscale-user-${each.value}.env"
   }

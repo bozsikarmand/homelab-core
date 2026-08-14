@@ -11,9 +11,9 @@ terraform {
 }
 
 locals {
-  cluster_addr        = var.cluster_addr != "" ? var.cluster_addr : replace(var.api_addr, ":8200", ":8201")
-  admin_password_b64  = var.admin_password != "" ? base64encode(var.admin_password) : ""
-  bastion_key_path    = coalesce(var.bastion_private_key_path, var.ssh_private_key_path)
+  cluster_addr       = var.cluster_addr != "" ? var.cluster_addr : replace(var.api_addr, ":8200", ":8201")
+  admin_password_b64 = var.admin_password != "" ? base64encode(var.admin_password) : ""
+  bastion_key_path   = coalesce(var.bastion_private_key_path, var.ssh_private_key_path)
 }
 
 # Wait for cloud-init to complete
@@ -86,11 +86,11 @@ resource "null_resource" "install_openbao" {
 
   provisioner "file" {
     content     = <<-EOF
-VERSION='${replace(var.openbao_version, "'", "'\\''")}'
-API_ADDR='${replace(var.api_addr, "'", "'\\''")}'
-CLUSTER_ADDR='${replace(local.cluster_addr, "'", "'\\''")}'
-STORAGE='${replace(var.storage_backend, "'", "'\\''")}'
-ENABLE_UI='${replace(var.enable_ui ? "true" : "false", "'", "'\\''")}'
+VERSION=$(printf '%s' '${base64encode(var.openbao_version)}' | base64 -d)
+API_ADDR=$(printf '%s' '${base64encode(var.api_addr)}' | base64 -d)
+CLUSTER_ADDR=$(printf '%s' '${base64encode(local.cluster_addr)}' | base64 -d)
+STORAGE=$(printf '%s' '${base64encode(var.storage_backend)}' | base64 -d)
+ENABLE_UI=$(printf '%s' '${base64encode(var.enable_ui ? "true" : "false")}' | base64 -d)
 EOF
     destination = "/tmp/openbao.env"
   }
@@ -118,17 +118,17 @@ resource "null_resource" "configure_openbao" {
 
   provisioner "file" {
     content     = <<-EOF
-KV_PATH='${replace(var.kv_mount_path, "'", "'\\''")}'
-APPROLE_NAME='${replace(var.approle_name, "'", "'\\''")}'
-OPENBAO_HOST='${replace(var.ssh_host, "'", "'\\''")}'
-ENABLE_TLS='${replace(var.enable_tls ? "true" : "false", "'", "'\\''")}'
-ENABLE_DATABASE_ENGINE='${replace(var.enable_database_engine ? "true" : "false", "'", "'\\''")}'
-ENABLE_AUDIT_LOG='${replace(var.enable_audit_log ? "true" : "false", "'", "'\\''")}'
-SHAMIR_SHARES='${replace(var.shamir_shares, "'", "'\\''")}'
-SHAMIR_THRESHOLD='${replace(var.shamir_threshold, "'", "'\\''")}'
-OPENBAO_VERSION='${replace(var.openbao_version, "'", "'\\''")}'
+KV_PATH=$(printf '%s' '${base64encode(var.kv_mount_path)}' | base64 -d)
+APPROLE_NAME=$(printf '%s' '${base64encode(var.approle_name)}' | base64 -d)
+OPENBAO_HOST=$(printf '%s' '${base64encode(var.ssh_host)}' | base64 -d)
+ENABLE_TLS=$(printf '%s' '${base64encode(var.enable_tls ? "true" : "false")}' | base64 -d)
+ENABLE_DATABASE_ENGINE=$(printf '%s' '${base64encode(var.enable_database_engine ? "true" : "false")}' | base64 -d)
+ENABLE_AUDIT_LOG=$(printf '%s' '${base64encode(var.enable_audit_log ? "true" : "false")}' | base64 -d)
+SHAMIR_SHARES=$(printf '%s' '${base64encode(tostring(var.shamir_shares))}' | base64 -d)
+SHAMIR_THRESHOLD=$(printf '%s' '${base64encode(tostring(var.shamir_threshold))}' | base64 -d)
+OPENBAO_VERSION=$(printf '%s' '${base64encode(var.openbao_version)}' | base64 -d)
 ADMIN_PASSWORD_B64='${local.admin_password_b64}'
-ALLOWED_IPS='${replace(var.allowed_ips, "'", "'\\''")}'
+ALLOWED_IPS=$(printf '%s' '${base64encode(var.allowed_ips)}' | base64 -d)
 EOF
     destination = "/tmp/openbao-configure.env"
   }

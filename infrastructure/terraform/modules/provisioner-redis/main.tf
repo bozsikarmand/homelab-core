@@ -4,8 +4,8 @@
 # Follows the same pattern as provisioner-prometheus, provisioner-openbao, etc.
 
 locals {
-  ssh_user       = "deploy"
-  script_dir     = "${path.module}/scripts"
+  ssh_user   = "deploy"
+  script_dir = "${path.module}/scripts"
   bastion_config = var.bastion_host != "" ? {
     host        = var.bastion_host
     user        = var.bastion_user
@@ -82,7 +82,7 @@ resource "null_resource" "install_redis" {
 
   provisioner "file" {
     content     = <<-EOF
-REDIS_VERSION='${replace(var.redis_version, "'", "'\\''")}'
+REDIS_VERSION=$(printf '%s' '${base64encode(var.redis_version)}' | base64 -d)
 REDIS_PASSWORD_B64='${base64encode(var.password)}'
 EOF
     destination = "/tmp/redis.env"
