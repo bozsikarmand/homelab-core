@@ -15,6 +15,10 @@ CLUSTER_ADDR="${CLUSTER_ADDR:-}"
 STORAGE="${STORAGE:-file}"
 ENABLE_UI="${ENABLE_UI:-true}"
 
+# Pinned container image digest for OpenBao 2.4.4 (F-HC-P2c-006)
+EXPECTED_VERSION="2.4.4"
+IMAGE_DIGEST="sha256:01bdba095690b1fe7cc1ec956ca422cfe01fd9a994ea28d9a6a2f84886dc9569"
+
 # Strict input validators
 validate_non_empty() {
   local val="$1" desc="$2"
@@ -47,7 +51,7 @@ validate_version() {
 validate_storage() {
   local val="$1" desc="$2"
   validate_non_empty "$val" "$desc"
-  validate_regex "$val" '^[a-z]+$' "$desc"
+  validate_regex "$val" '^(file|raft)$' "$desc"
 }
 
 validate_bool() {
@@ -58,8 +62,14 @@ validate_bool() {
 validate_url "$API_ADDR" "API address"
 validate_url "$CLUSTER_ADDR" "Cluster address"
 validate_version "$VERSION" "OpenBao version"
+if [[ "$VERSION" != "$EXPECTED_VERSION" ]]; then
+  echo "ERROR: Only OpenBao version ${EXPECTED_VERSION} is supported" >&2
+  exit 1
+fi
 validate_storage "$STORAGE" "Storage backend"
 validate_bool "$ENABLE_UI" "enable-ui"
+
+IMAGE="docker.io/openbao/openbao:${VERSION}@${IMAGE_DIGEST}"
 
 echo "Installing OpenBao ${VERSION} via Podman..."
 
@@ -122,7 +132,7 @@ ExecStart=/usr/bin/podman run --name openbao \
   -v /opt/openbao/certs:/openbao/certs:z \
   --cap-add=IPC_LOCK \
   --entrypoint bao \
-  docker.io/openbao/openbao:${VERSION} server -config=/openbao/config/config.hcl
+  ${IMAGE} server -config=/openbao/config/config.hcl
 
 ExecStop=/usr/bin/podman stop openbao
 
