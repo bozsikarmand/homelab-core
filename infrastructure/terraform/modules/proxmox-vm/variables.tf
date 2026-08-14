@@ -54,22 +54,42 @@ variable "os_version" {
   }
 }
 
-# Cloud image URLs
+# Cloud image URLs (pinned to a specific release, not "latest")
 variable "cloud_image_urls" {
   description = "Cloud image URLs for each OS type and version"
   type        = map(map(string))
   default = {
     almalinux = {
-      "9"  = "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
-      "10" = "https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2"
+      "9"  = "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-9.8-20260810.x86_64.qcow2"
+      "10" = "https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-10.2-20260526.0.x86_64.qcow2"
     }
     rocky = {
-      "9"  = "https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2"
-      "10" = "https://download.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2"
+      "9"  = "https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base-9.8-20260525.0.x86_64.qcow2"
+      "10" = "https://download.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base-10.2-20260525.0.x86_64.qcow2"
     }
     oracle = {
       "9"  = "https://yum.oracle.com/templates/OracleLinux/OL9/u6/x86_64/OL9U6_x86_64-kvm-b265.qcow2"
       "10" = "https://yum.oracle.com/templates/OracleLinux/OL10/u1/x86_64/OL10U1_x86_64-kvm-b270.qcow2"
+    }
+  }
+}
+
+# Cloud image SHA256 checksums (must match cloud_image_urls)
+variable "cloud_image_checksums" {
+  description = "SHA256 checksums for cloud image URLs"
+  type        = map(map(string))
+  default = {
+    almalinux = {
+      "9"  = "6bdab6376d46d42e4203ace3733efafc7c5d37c7cb443a6cc74750097002d74b"
+      "10" = "47f2218668dd4776be140dd92fa3bea700be1766e2c7d88bdfd6a4b50f477b4d"
+    }
+    rocky = {
+      "9"  = "92c206cc6f790c61583247eefe87890f8828420662c17cacf247cec78ab4eec8"
+      "10" = "9fc9e9ff16888bb68ac39b0392e25c9c92684d50c85f1cce6ab549363bbc4b48"
+    }
+    oracle = {
+      "9"  = null
+      "10" = null
     }
   }
 }

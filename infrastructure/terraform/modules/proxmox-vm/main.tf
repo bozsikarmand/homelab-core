@@ -11,6 +11,9 @@ locals {
   # Determine cloud image URL based on OS type and version
   cloud_image_url = var.clone_template == null ? var.cloud_image_urls[var.os_type][var.os_version] : null
 
+  # Determine cloud image checksum (null for images without a published checksum)
+  cloud_image_checksum = var.clone_template == null ? var.cloud_image_checksums[var.os_type][var.os_version] : null
+
   # Generate filename from URL - change .qcow2 to .img for Proxmox compatibility
   cloud_image_filename = local.cloud_image_url != null ? replace(basename(local.cloud_image_url), ".qcow2", ".img") : null
 
@@ -33,10 +36,11 @@ resource "proxmox_download_file" "cloud_image" {
   node_name    = var.target_node
   url          = local.cloud_image_url
   file_name    = local.cloud_image_filename
+  checksum     = local.cloud_image_checksum
 
   overwrite               = false
   overwrite_unmanaged     = true
-  checksum_algorithm      = null
+  checksum_algorithm      = local.cloud_image_checksum != null ? "sha256" : null
   decompression_algorithm = null
 }
 
