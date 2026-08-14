@@ -7,6 +7,11 @@
 terraform {
   required_version = ">= 1.5.0"
 
+  # Remote state backend: GitLab-managed Terraform state.
+  # Configuration is supplied at runtime via TF_HTTP_* environment variables
+  # so that credentials never live in this repository.
+  backend "http" {}
+
   required_providers {
     proxmox = {
       source  = "bpg/proxmox"

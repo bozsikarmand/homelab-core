@@ -27,6 +27,16 @@ DEPLOY_USER="deploy"
 OPENBAO_IP="192.168.100.20"
 
 # =============================================================================
+# OpenTofu helpers
+# =============================================================================
+
+init_tofu() {
+  # -migrate-state lets us move an existing local state file to the remote
+  # backend automatically; -input=false keeps the script non-interactive.
+  tofu init -upgrade -migrate-state -input=false "$@"
+}
+
+# =============================================================================
 # SSH Tunnel management
 # =============================================================================
 
@@ -141,6 +151,26 @@ if [[ -z "$TF_VAR_openbao_admin_password" ]]; then
 fi
 
 # =============================================================================
+# Configure remote Terraform state backend (GitLab-managed state)
+# =============================================================================
+GITLAB_HOST=$(bws_get "gitlab-host")
+GITLAB_PROJECT_ID=$(bws_get "gitlab-project-id")
+GITLAB_API_TOKEN=$(bws_get "gitlab-api-token")
+
+if [[ -n "$GITLAB_HOST" && -n "$GITLAB_PROJECT_ID" && -n "$GITLAB_API_TOKEN" ]]; then
+  TF_HTTP_ADDRESS="${GITLAB_HOST}/api/v4/projects/${GITLAB_PROJECT_ID}/terraform/state/homelab-core-prod"
+  TF_HTTP_LOCK_ADDRESS="${TF_HTTP_ADDRESS}/lock"
+  TF_HTTP_UNLOCK_ADDRESS="${TF_HTTP_ADDRESS}/lock"
+  TF_HTTP_USERNAME="gitlab-ci-token"
+  TF_HTTP_PASSWORD="$GITLAB_API_TOKEN"
+  export TF_HTTP_ADDRESS TF_HTTP_LOCK_ADDRESS TF_HTTP_UNLOCK_ADDRESS TF_HTTP_USERNAME TF_HTTP_PASSWORD
+  echo "Remote Terraform backend configured: ${TF_HTTP_ADDRESS}"
+else
+  echo "WARNING: GitLab backend secrets not found in BWS. Falling back to local Terraform state."
+  echo "         Set 'gitlab-host', 'gitlab-project-id', and 'gitlab-api-token' in BWS to enable remote state."
+fi
+
+# =============================================================================
 # Load OpenBao AppRole + Cloudflare secrets (optional)
 # =============================================================================
 
@@ -226,7 +256,7 @@ run_bootstrap() {
   echo ""
   echo ">>> Step 1/5: Deploying OpenBao + Proxy VMs..."
   set_first_run_mode
-  tofu init -upgrade
+  init_tofu
   tofu apply -auto-approve
 
   # --- Step 2: Read AppRole credentials ---
@@ -327,7 +357,7 @@ run_bootstrap() {
     export TF_VAR_openbao_secret_id="$secret_id_val"
 
     pushd "$apex_dir" > /dev/null
-    tofu init -upgrade
+    init_tofu
     tofu apply -auto-approve
     popd > /dev/null
 
@@ -371,7 +401,7 @@ echo "Secrets loaded successfully."
 echo ""
 
 # Ensure providers are up to date
-tofu init -upgrade
+init_tofu
 
 # Run tofu with provided arguments
 case "$COMMAND" in
