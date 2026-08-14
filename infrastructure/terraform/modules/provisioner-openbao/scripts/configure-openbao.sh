@@ -329,12 +329,18 @@ curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/policies/acl/${APPROLE_NAME}-policy" 
   -H "Content-Type: application/json" \
   -d "{\"policy\": $(echo "$POLICY_HCL" | jq -Rs .)}"
 
-# Create AppRole
+# Create AppRole (idempotent)
 echo "Creating AppRole: ${APPROLE_NAME}..."
-curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
-  -H "X-Vault-Token: ${BAO_TOKEN}" \
-  -H "Content-Type: application/json" \
-  -d "$(jq -n --arg policy "${APPROLE_NAME}-policy" '{"policies": [$policy], "token_ttl": "1h", "token_max_ttl": "4h"}')"
+if curl $CURL_OPTS --max-time 2 "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
+     -H "X-Vault-Token: ${BAO_TOKEN}" >/dev/null 2>&1; then
+  echo "AppRole ${APPROLE_NAME} already exists."
+else
+  curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
+    -H "X-Vault-Token: ${BAO_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d "$(jq -n --arg policy "${APPROLE_NAME}-policy" '{"policies": [$policy], "token_ttl": "1h", "token_max_ttl": "4h"}')"
+  echo "AppRole ${APPROLE_NAME} created."
+fi
 
 # Get Role ID
 ROLE_ID=$(curl $CURL_OPTS "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/role-id" \
@@ -409,11 +415,17 @@ ADMINPOLICYEOF
     -H "Content-Type: application/json" \
     -d "{\"policy\": $(echo "$ADMIN_POLICY" | jq -Rs .)}"
 
-  # Create admin user (use jq to properly escape password with special characters)
-  curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/userpass/users/admin" \
-    -H "X-Vault-Token: ${BAO_TOKEN}" \
-    -H "Content-Type: application/json" \
-    -d "$(jq -n --arg pw "$ADMIN_PASSWORD" '{"password": $pw, "policies": ["admin"]}')"
+  # Create admin user (idempotent; use jq to properly escape password with special characters)
+  if curl $CURL_OPTS --max-time 2 "${BAO_ADDR}/v1/auth/userpass/users/admin" \
+       -H "X-Vault-Token: ${BAO_TOKEN}" >/dev/null 2>&1; then
+    echo "Admin user already exists."
+  else
+    curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/userpass/users/admin" \
+      -H "X-Vault-Token: ${BAO_TOKEN}" \
+      -H "Content-Type: application/json" \
+      -d "$(jq -n --arg pw "$ADMIN_PASSWORD" '{"password": $pw, "policies": ["admin"]}')"
+    echo "Admin user created."
+  fi
 
   # Save admin credentials (use jq to properly escape)
   jq -n --arg pw "$ADMIN_PASSWORD" '{"username": "admin", "password": $pw}' > "$CREDS_DIR/admin-credentials.json"
@@ -455,6 +467,12 @@ if [[ "$ENABLE_TLS" == "true" ]]; then
   CERT_DIR="/opt/openbao/certs"
   mkdir -p "$CERT_DIR"
 
+  # Idempotency guard: skip cert generation if valid certs already exist
+  if [[ -f "$CERT_DIR/openbao.crt" && -f "$CERT_DIR/openbao.key" ]] && \
+     openssl x509 -checkend 86400 -noout -in "$CERT_DIR/openbao.crt" 2>/dev/null; then
+    echo "TLS certificates already present and valid; skipping generation."
+  else
+
   # Generate private key and self-signed certificate
   openssl genrsa -out "$CERT_DIR/openbao.key" 4096 2>/dev/null
   openssl req -new -x509 -days 365 -key "$CERT_DIR/openbao.key" \
@@ -462,9 +480,10 @@ if [[ "$ENABLE_TLS" == "true" ]]; then
     -subj "/CN=openbao/O=Homelab/C=HU" \
     -addext "subjectAltName=DNS:openbao,DNS:localhost,DNS:homelab-openbao,IP:127.0.0.1,IP:${OPENBAO_HOST}" 2>/dev/null
 
-  chmod 600 "$CERT_DIR/openbao.key"
-  chmod 644 "$CERT_DIR/openbao.crt"
-  echo "TLS certificates generated."
+    chmod 600 "$CERT_DIR/openbao.key"
+    chmod 644 "$CERT_DIR/openbao.crt"
+    echo "TLS certificates generated."
+  fi
 
   # Update OpenBao config for TLS
   cat > /opt/openbao/config/config.hcl << EOF

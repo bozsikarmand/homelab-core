@@ -64,10 +64,10 @@ resource "null_resource" "install_docs" {
 
   provisioner "file" {
     content     = <<-EOF
-DOCS_REPO_URL='${replace(var.docs_repo_url, "'", "'\\''")}'
-DOCS_BRANCH='${replace(var.docs_branch, "'", "'\\''")}'
-NODE_VERSION='${replace(var.node_version, "'", "'\\''")}'
-DOCS_DOMAIN='${replace(var.docs_domain, "'", "'\\''")}'
+DOCS_REPO_URL=$(printf '%s' '${base64encode(var.docs_repo_url)}' | base64 -d)
+DOCS_BRANCH=$(printf '%s' '${base64encode(var.docs_branch)}' | base64 -d)
+NODE_VERSION=$(printf '%s' '${base64encode(var.node_version)}' | base64 -d)
+DOCS_DOMAIN=$(printf '%s' '${base64encode(var.docs_domain)}' | base64 -d)
 EOF
     destination = "/tmp/docs.env"
   }

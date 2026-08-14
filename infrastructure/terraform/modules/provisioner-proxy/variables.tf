@@ -31,6 +31,11 @@ variable "traefik_config_dir" {
   description = "Traefik configuration directory"
   type        = string
   default     = "/etc/traefik"
+
+  validation {
+    condition     = can(regex("^[-_.~/a-zA-Z0-9]+$", var.traefik_config_dir))
+    error_message = "traefik_config_dir must be a valid absolute path (alphanumeric, ., _, -, ~, /)."
+  }
 }
 
 # Dynamic routing configurations
@@ -38,6 +43,13 @@ variable "routing_configs" {
   description = "Map of filename (without .yml) to YAML content for Traefik dynamic configs"
   type        = map(string)
   default     = {}
+
+  validation {
+    condition = alltrue([
+      for name in keys(var.routing_configs) : can(regex("^[a-zA-Z0-9_-]+$", name))
+    ])
+    error_message = "Routing config filenames must contain only alphanumeric characters, underscores, and hyphens."
+  }
 }
 
 # Domain and SSL

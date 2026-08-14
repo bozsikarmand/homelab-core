@@ -63,7 +63,7 @@ resource "null_resource" "install_agent" {
 
   provisioner "file" {
     content     = <<-EOF
-OPENBAO_VERSION='${replace(var.openbao_version, "'", "'\\''")}'
+OPENBAO_VERSION=$(printf '%s' '${base64encode(var.openbao_version)}' | base64 -d)
 EOF
     destination = "/tmp/openbao-agent.env"
   }
@@ -93,10 +93,10 @@ resource "null_resource" "configure_agent" {
 
   provisioner "file" {
     content     = <<-EOF
-OPENBAO_ADDR='${replace(var.openbao_addr, "'", "'\\''")}'
+OPENBAO_ADDR=$(printf '%s' '${base64encode(var.openbao_addr)}' | base64 -d)
 ROLE_ID_B64='${base64encode(var.role_id)}'
 SECRET_ID_B64='${base64encode(var.secret_id)}'
-SKIP_TLS_VERIFY='${replace(var.skip_tls_verify ? "true" : "false", "'", "'\\''")}'
+SKIP_TLS_VERIFY=$(printf '%s' '${base64encode(var.skip_tls_verify ? "true" : "false")}' | base64 -d)
 EOF
     destination = "/tmp/openbao-agent-configure.env"
   }

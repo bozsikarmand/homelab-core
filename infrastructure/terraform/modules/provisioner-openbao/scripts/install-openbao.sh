@@ -71,6 +71,12 @@ validate_bool "$ENABLE_UI" "enable-ui"
 
 IMAGE="docker.io/openbao/openbao:${VERSION}@${IMAGE_DIGEST}"
 
+# Idempotency guard: skip install if OpenBao is already installed and running
+if [[ -f ~/.config/systemd/user/openbao.service ]] && systemctl --user is-active openbao >/dev/null 2>&1; then
+  echo "OpenBao ${VERSION} is already installed and running; skipping install."
+  exit 0
+fi
+
 echo "Installing OpenBao ${VERSION} via Podman..."
 
 # Extract host IP from API_ADDR for certificate SAN

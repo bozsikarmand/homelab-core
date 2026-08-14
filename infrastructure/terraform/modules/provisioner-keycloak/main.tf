@@ -106,11 +106,11 @@ resource "null_resource" "deploy_keycloak" {
 
   provisioner "file" {
     content     = <<-EOF
-DOMAIN='${replace(var.domain, "'", "'\\''")}'
-ADMIN_USER='${replace(var.admin_user, "'", "'\\''")}'
+DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
+ADMIN_USER=$(printf '%s' '${base64encode(var.admin_user)}' | base64 -d)
 ADMIN_PASSWORD_B64='${base64encode(local.admin_password)}'
 DB_PASSWORD_B64='${base64encode(local.db_password)}'
-VERSION='${replace(var.keycloak_version, "'", "'\\''")}'
+VERSION=$(printf '%s' '${base64encode(var.keycloak_version)}' | base64 -d)
 EOF
     destination = "/tmp/keycloak.env"
   }
@@ -164,12 +164,12 @@ resource "null_resource" "configure_keycloak" {
 
   provisioner "file" {
     content     = <<-EOF
-REALM='${replace(var.realm_name, "'", "'\\''")}'
-CLIENT_ID='${replace(var.client_id, "'", "'\\''")}'
-REDIRECT_URIS='${replace(join(",", var.client_redirect_uris), "'", "'\\''")}'
-ADMIN_USER='${replace(var.admin_user, "'", "'\\''")}'
+REALM=$(printf '%s' '${base64encode(var.realm_name)}' | base64 -d)
+CLIENT_ID=$(printf '%s' '${base64encode(var.client_id)}' | base64 -d)
+REDIRECT_URIS=$(printf '%s' '${base64encode(join(",", var.client_redirect_uris))}' | base64 -d)
+ADMIN_USER=$(printf '%s' '${base64encode(var.admin_user)}' | base64 -d)
 ADMIN_PASSWORD_B64='${base64encode(local.admin_password)}'
-ORCHESTRATOR_URL='${replace(var.orchestrator_url, "'", "'\\''")}'
+ORCHESTRATOR_URL=$(printf '%s' '${base64encode(var.orchestrator_url)}' | base64 -d)
 EOF
     destination = "/tmp/keycloak-configure.env"
   }

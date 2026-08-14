@@ -23,6 +23,13 @@ variable "ssh_authorized_keys" {
   description = "SSH public keys for the deploy user"
   type        = list(string)
   default     = []
+
+  validation {
+    condition = alltrue([
+      for key in var.ssh_authorized_keys : can(regex("^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519|sk-ecdsa-sha2-nistp(256|384|521))\\s+[A-Za-z0-9+/]+=*", key))
+    ])
+    error_message = "Each SSH authorized key must be a valid public key starting with a recognized algorithm (ssh-rsa, ssh-ed25519, ecdsa-sha2-*, sk-*)."
+  }
 }
 
 variable "password_hash" {

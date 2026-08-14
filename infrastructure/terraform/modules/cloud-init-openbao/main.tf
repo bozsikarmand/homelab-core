@@ -46,4 +46,5 @@ EOF
 output "user_data" {
   description = "Cloud-init user data for OpenBao VM"
   value       = local.user_data
+  sensitive   = true
 }

@@ -4,8 +4,8 @@
 # Follows the same pattern as provisioner-prometheus, provisioner-openbao, etc.
 
 locals {
-  ssh_user       = "deploy"
-  script_dir     = "${path.module}/scripts"
+  ssh_user   = "deploy"
+  script_dir = "${path.module}/scripts"
   bastion_config = var.bastion_host != "" ? {
     host        = var.bastion_host
     user        = var.bastion_user
@@ -82,7 +82,7 @@ resource "null_resource" "install_mongodb" {
 
   provisioner "file" {
     content     = <<-EOF
-MONGODB_VERSION='${replace(var.mongodb_version, "'", "'\\''")}'
+MONGODB_VERSION=$(printf '%s' '${base64encode(var.mongodb_version)}' | base64 -d)
 ROOT_PASSWORD_B64='${base64encode(var.root_password)}'
 EOF
     destination = "/tmp/mongodb.env"

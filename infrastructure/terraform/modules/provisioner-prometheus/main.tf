@@ -4,8 +4,8 @@
 # Follows the same pattern as provisioner-openbao, provisioner-keycloak, etc.
 
 locals {
-  ssh_user       = "deploy"
-  script_dir     = "${path.module}/scripts"
+  ssh_user   = "deploy"
+  script_dir = "${path.module}/scripts"
   bastion_config = var.bastion_host != "" ? {
     host        = var.bastion_host
     user        = var.bastion_user
@@ -105,12 +105,12 @@ resource "null_resource" "install_prometheus" {
 
   provisioner "file" {
     content     = <<-EOF
-PROMETHEUS_RETENTION='${replace(var.prometheus_retention, "'", "'\\''")}'
-GRAFANA_ADMIN_USER='${replace(var.grafana_admin_user, "'", "'\\''")}'
+PROMETHEUS_RETENTION=$(printf '%s' '${base64encode(var.prometheus_retention)}' | base64 -d)
+GRAFANA_ADMIN_USER=$(printf '%s' '${base64encode(var.grafana_admin_user)}' | base64 -d)
 GRAFANA_ADMIN_PASSWORD_B64='${base64encode(var.grafana_admin_password)}'
-ORCHESTRATOR_HOST='${replace(var.orchestrator_host, "'", "'\\''")}'
-DOMAIN='${replace(var.domain, "'", "'\\''")}'
-DASHBOARD_FILE='${replace(var.dashboard_json_path != "" ? "/tmp/homelab-dashboard.json" : "", "'", "'\\''")}'
+ORCHESTRATOR_HOST=$(printf '%s' '${base64encode(var.orchestrator_host)}' | base64 -d)
+DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
+DASHBOARD_FILE=$(printf '%s' '${base64encode(var.dashboard_json_path != "" ? "/tmp/homelab-dashboard.json" : "")}' | base64 -d)
 EOF
     destination = "/tmp/prometheus.env"
   }

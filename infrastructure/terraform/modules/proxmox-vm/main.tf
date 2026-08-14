@@ -227,12 +227,12 @@ resource "null_resource" "wait_for_vm" {
   provisioner "local-exec" {
     command = "${path.module}/scripts/wait-for-ssh.sh"
     environment = {
-      SSH_USER                = var.cloud_init_user
-      VM_IP                   = local.vm_ip
-      SSH_PRIVATE_KEY_PATH    = var.ssh_private_key_path
-      SSH_JUMP_HOST           = var.ssh_jump_host != null ? var.ssh_jump_host : ""
-      SSH_BASTION_USER        = var.ssh_bastion_user
-      SSH_BASTION_KEY_PATH    = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+      SSH_USER             = var.cloud_init_user
+      VM_IP                = local.vm_ip
+      SSH_PRIVATE_KEY_PATH = var.ssh_private_key_path
+      SSH_JUMP_HOST        = var.ssh_jump_host != null ? var.ssh_jump_host : ""
+      SSH_BASTION_USER     = var.ssh_bastion_user
+      SSH_BASTION_KEY_PATH = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
     }
   }
 }
