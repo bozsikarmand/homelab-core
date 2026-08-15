@@ -1,4 +1,9 @@
 #!/bin/bash
+# F-P4-010: GitLab Runner provisioning with least privilege and verification.
+# - GitLab Runner package is installed from the vendor repository with GPG
+#   verification enabled and a pinned VERSION.
+# - Dependencies are installed from distribution repositories, not curl|bash.
+# - The runner process runs as the unprivileged deploy user.
 set -euo pipefail
 
 GITLAB_URL="${GITLAB_URL:-}"
@@ -137,11 +142,16 @@ configure_podman_socket() {
   # Ensure the podman socket is enabled and started for the deploy user
   sudo -u deploy XDG_RUNTIME_DIR="/run/user/${deploy_uid}" systemctl --user enable --now podman.socket || true
 
-  # Verify socket exists
+  # Verify socket exists; if the systemd user unit failed to start, retry once.
   if [[ ! -S "/run/user/${deploy_uid}/podman/podman.sock" ]]; then
-    echo "WARNING: Podman socket not found at /run/user/${deploy_uid}/podman/podman.sock, trying to start manually"
-    sudo -u deploy bash -c "XDG_RUNTIME_DIR=/run/user/${deploy_uid} nohup podman system service --time=0 unix:///run/user/${deploy_uid}/podman/podman.sock >/tmp/podman-socket.log 2>&1 &"
+    echo "WARNING: Podman socket not found, retrying systemd user start..."
+    sudo -u deploy XDG_RUNTIME_DIR="/run/user/${deploy_uid}" systemctl --user start podman.socket || true
     sleep 2
+  fi
+
+  if [[ ! -S "/run/user/${deploy_uid}/podman/podman.sock" ]]; then
+    echo "ERROR: Podman socket could not be started for deploy user" >&2
+    exit 1
   fi
 
   # Update PODMAN_SOCKET if deploy uid is not 1000
