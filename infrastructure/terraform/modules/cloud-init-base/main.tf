@@ -1,3 +1,7 @@
+terraform {
+  required_version = ">= 1.5.0"
+}
+
 # Base cloud-init configuration shared by all homelab VMs.
 #
 # Provides:

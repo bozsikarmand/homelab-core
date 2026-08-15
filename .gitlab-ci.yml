@@ -4,6 +4,8 @@ stages:
 
 variables:
   TOFU_VERSION: "1.11.5"
+  TFLINT_VERSION: "0.55.1"
+  NODE_VERSION: "22"
 
 # ---------------------------------------------------------------------------
 # Stage: validate
@@ -18,6 +20,7 @@ terraform-validate:
     matrix:
       - MODULE:
           - cloud-init-base
+          - cloud-init-docs
           - cloud-init-openbao
           - cloud-init-keycloak
           - cloud-init-proxy
@@ -43,6 +46,33 @@ terraform-fmt:
     - podman
   script:
     - tofu fmt -check -recursive infrastructure/terraform/modules
+
+tflint:
+  stage: validate
+  image: ghcr.io/terraform-linters/tflint:v${TFLINT_VERSION}
+  tags:
+    - homelab
+    - podman
+  script:
+    - tflint --chdir=infrastructure/terraform/modules --recursive --config=${CI_PROJECT_DIR}/.tflint.hcl
+
+provider-pinning-check:
+  stage: validate
+  image: node:${NODE_VERSION}-alpine
+  tags:
+    - homelab
+    - podman
+  script:
+    - node scripts/verify-provider-pinning.mjs
+
+cloud-image-checksum-check:
+  stage: validate
+  image: node:${NODE_VERSION}-alpine
+  tags:
+    - homelab
+    - podman
+  script:
+    - node scripts/verify-cloud-image-checksums.mjs
 
 shellcheck:
   stage: validate

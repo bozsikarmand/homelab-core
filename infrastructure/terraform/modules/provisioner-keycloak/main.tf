@@ -2,6 +2,7 @@
 # Deploys Keycloak IdP using rootless Podman
 
 terraform {
+  required_version = ">= 1.5.0"
   required_providers {
     null = {
       source  = "hashicorp/null"

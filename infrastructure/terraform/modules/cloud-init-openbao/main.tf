@@ -1,3 +1,7 @@
+terraform {
+  required_version = ">= 1.5.0"
+}
+
 # Cloud-init configuration for OpenBao secrets manager (Podman)
 
 locals {
