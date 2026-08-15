@@ -5,7 +5,7 @@ GITLAB_URL="${GITLAB_URL:-}"
 RUNNER_TOKEN_B64="${RUNNER_TOKEN_B64:-}"
 DESCRIPTION="${DESCRIPTION:-homelab-orchestrator-runner}"
 TAGS="${TAGS:-homelab,podman}"
-DOCKER_IMAGE="${DOCKER_IMAGE:-alpine:latest}"
+DOCKER_IMAGE="${DOCKER_IMAGE:-alpine:3.21}"
 PODMAN_SOCKET="${PODMAN_SOCKET:-/run/user/1000/podman/podman.sock}"
 VERSION="${VERSION:-}"
 
@@ -68,6 +68,7 @@ validate_tags "$TAGS" "Runner tags"
 validate_image "$DOCKER_IMAGE" "Docker default image"
 validate_path "$PODMAN_SOCKET" "Podman socket path"
 validate_version_optional "$VERSION" "GitLab Runner version"
+validate_non_empty "$VERSION" "GitLab Runner version (set VERSION to a pinned release)"
 validate_non_empty "$RUNNER_TOKEN_B64" "Runner token (base64)"
 
 # Decode secret input safely
@@ -101,21 +102,28 @@ install_deps() {
 }
 
 install_gitlab_runner() {
-  echo "Installing GitLab Runner..."
+  echo "Installing GitLab Runner ${VERSION}..."
+
   if [[ "$ID" == "ol" || "$ID" == "centos" || "$ID" == "rhel" || "$ID" == "rocky" || "$ID" == "almalinux" ]]; then
-    curl -L "https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.rpm.sh" | bash
-    if [[ -n "$VERSION" ]]; then
-      dnf install -y "gitlab-runner-${VERSION}"
-    else
-      dnf install -y gitlab-runner
-    fi
+    cat > /etc/yum.repos.d/runner_gitlab-runner.repo <<EOF
+[runner_gitlab-runner]
+name=runner_gitlab-runner
+baseurl=https://packages.gitlab.com/runner/gitlab-runner/el/\$releasever/\$basearch
+repo_gpgcheck=1
+gpgcheck=1
+enabled=1
+gpgkey=https://packages.gitlab.com/gpg.key
+sslverify=1
+sslcacert=/etc/pki/tls/certs/ca-bundle.crt
+metadata_expire=300
+EOF
+    dnf install -y "gitlab-runner-${VERSION}"
   elif [[ "$ID" == "debian" || "$ID" == "ubuntu" ]]; then
-    curl -L "https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh" | bash
-    if [[ -n "$VERSION" ]]; then
-      apt-get install -y "gitlab-runner=${VERSION}"
-    else
-      apt-get install -y gitlab-runner
-    fi
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://packages.gitlab.com/gpg.key | gpg --dearmor -o /etc/apt/keyrings/runner_gitlab-runner.gpg
+    echo "deb [signed-by=/etc/apt/keyrings/runner_gitlab-runner.gpg] https://packages.gitlab.com/runner/gitlab-runner/${ID}/ $(lsb_release -cs) main" > /etc/apt/sources.list.d/runner_gitlab-runner.list
+    apt-get update
+    apt-get install -y "gitlab-runner=${VERSION}"
   fi
 }
 

@@ -5,6 +5,7 @@ set -euo pipefail
 DOCS_REPO="${DOCS_REPO_URL:-}"
 DOCS_BRANCH="${DOCS_BRANCH:-main}"
 NODE_VERSION="${NODE_VERSION:-22}"
+NODE_FULL_VERSION="${NODE_FULL_VERSION:-22.14.0}"
 DOCS_DOMAIN="${DOCS_DOMAIN:-}"
 
 # Strict input validators
@@ -42,6 +43,12 @@ validate_node_version() {
   validate_regex "$val" '^[0-9]+$' "$desc"
 }
 
+validate_semver() {
+  local val="$1" desc="$2"
+  validate_non_empty "$val" "$desc"
+  validate_regex "$val" '^[0-9]+\.[0-9]+\.[0-9]+$' "$desc"
+}
+
 validate_domain_optional() {
   local val="$1" desc="$2"
   [[ -z "$val" ]] && return 0
@@ -50,7 +57,8 @@ validate_domain_optional() {
 
 validate_url "$DOCS_REPO" "Docs repo URL"
 validate_branch "$DOCS_BRANCH" "Docs branch"
-validate_node_version "$NODE_VERSION" "Node.js version"
+validate_node_version "$NODE_VERSION" "Node.js major version"
+validate_semver "$NODE_FULL_VERSION" "Node.js full version"
 validate_domain_optional "$DOCS_DOMAIN" "Docs domain"
 
 log_info()  { echo -e "\033[0;34m[INFO]\033[0m $(date +%H:%M:%S) $*"; }
@@ -59,12 +67,36 @@ log_warn()  { echo -e "\033[1;33m[WARN]\033[0m $(date +%H:%M:%S) $*"; }
 log_error() { echo -e "\033[0;31m[ERROR]\033[0m $(date +%H:%M:%S) $*"; }
 
 # ─── Node.js ────────────────────────────────────────────────────────
-log_info "Installing Node.js ${NODE_VERSION}..."
-curl -fsSL https://rpm.nodesource.com/setup_${NODE_VERSION}.x -o /tmp/nodesource_setup.sh
-sudo bash /tmp/nodesource_setup.sh
-rm /tmp/nodesource_setup.sh
-sudo dnf install -y nodejs
+# Install a pinned Node.js binary tarball and verify its SHA256 checksum
+# instead of running a mutable setup script (F-P4-002).
+log_info "Installing Node.js ${NODE_FULL_VERSION}..."
+ARCH=$(uname -m)
+case $ARCH in
+    x86_64) NODE_ARCH="x64" ;;
+    aarch64) NODE_ARCH="arm64" ;;
+    *) log_error "Unsupported architecture: $ARCH"; exit 1 ;;
+esac
+NODE_TARBALL="node-v${NODE_FULL_VERSION}-linux-${NODE_ARCH}.tar.xz"
+NODE_URL="https://nodejs.org/dist/v${NODE_FULL_VERSION}/${NODE_TARBALL}"
+SHASUMS_URL="https://nodejs.org/dist/v${NODE_FULL_VERSION}/SHASUMS256.txt"
+
+cd /tmp
+curl -fSL -o "$NODE_TARBALL" "$NODE_URL"
+curl -fSL -o SHASUMS256.txt "$SHASUMS_URL"
+EXPECTED_SHA256=$(grep "${NODE_TARBALL}$" SHASUMS256.txt | awk '{print $1}')
+if [[ -z "$EXPECTED_SHA256" ]]; then
+    log_error "Could not find checksum for ${NODE_TARBALL}"
+    exit 1
+fi
+echo "${EXPECTED_SHA256}  ${NODE_TARBALL}" | sha256sum -c - || {
+    log_error "Checksum verification failed for ${NODE_TARBALL}"
+    exit 1
+}
+
+tar -xJf "$NODE_TARBALL" -C /usr/local --strip-components=1
+rm -f "$NODE_TARBALL" SHASUMS256.txt
 node --version
+npm --version
 
 # ─── pnpm ───────────────────────────────────────────────────────────
 log_info "Installing pnpm..."
