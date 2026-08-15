@@ -5,46 +5,51 @@ terraform {
 # Cloud-init configuration for documentation site (nginx + VitePress)
 
 locals {
-  user_data = <<-EOF
-#cloud-config
-hostname: ${var.hostname}
-fqdn: ${var.hostname}
-manage_etc_hosts: true
+  user_config_core = {
+    hostname         = var.hostname
+    fqdn             = var.hostname
+    manage_etc_hosts = true
 
-users:
-  - name: ${var.username}
-    groups: wheel
-    sudo: ALL=(ALL) NOPASSWD:ALL
-    shell: /bin/bash
-%{if var.password_hash != null~}
-    lock_passwd: false
-    passwd: ${var.password_hash}
-%{endif~}
-    ssh_authorized_keys:
-%{for key in var.ssh_authorized_keys~}
-      - ${key}
-%{endfor~}
+    users = [
+      merge(
+        {
+          name                = var.username
+          groups              = "wheel"
+          sudo                = "ALL=(ALL) NOPASSWD:ALL"
+          shell               = "/bin/bash"
+          ssh_authorized_keys = var.ssh_authorized_keys
+        },
+        var.password_hash != null ? {
+          lock_passwd = false
+          passwd      = var.password_hash
+        } : {}
+      )
+    ]
 
-package_update: true
+    package_update = true
 
-packages:
-  - nginx
-  - git
-  - curl
-  - firewalld
+    packages = ["nginx", "git", "curl", "firewalld"]
 
-runcmd:
-  - systemctl enable --now firewalld
-  - firewall-cmd --permanent --add-service=ssh
-  - firewall-cmd --permanent --add-port=80/tcp
-  - firewall-cmd --permanent --add-port=443/tcp
-  - firewall-cmd --reload
-  - mkdir -p /opt/docs /var/www/docs
-  - chown -R ${var.username}:${var.username} /opt/docs /var/www/docs
-  - touch /var/lib/cloud/instance/boot-finished
+    runcmd = [
+      "systemctl enable --now firewalld",
+      "firewall-cmd --permanent --add-service=ssh",
+      "firewall-cmd --permanent --add-port=80/tcp",
+      "firewall-cmd --permanent --add-port=443/tcp",
+      "firewall-cmd --reload",
+      "mkdir -p /opt/docs /var/www/docs",
+      "chown -R ${var.username}:${var.username} /opt/docs /var/www/docs",
+      "touch /var/lib/cloud/instance/boot-finished",
+    ]
 
-final_message: "Docs VM ready for provisioning after $UPTIME seconds"
-EOF
+    final_message = "Docs VM ready for provisioning after $UPTIME seconds"
+  }
+
+  user_config = merge(
+    local.user_config_core,
+    var.password_hash != null ? { ssh_pwauth = false } : {}
+  )
+
+  user_data = "#cloud-config\n${yamlencode(local.user_config)}"
 }
 
 output "user_data" {

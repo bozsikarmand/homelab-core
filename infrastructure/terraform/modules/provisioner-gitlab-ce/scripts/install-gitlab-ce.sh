@@ -150,6 +150,13 @@ if [[ -n "$RESTIC_REPOSITORY" ]]; then
   validate_non_empty "$RESTIC_PASSWORD" "Restic password"
 fi
 
+# Idempotency guard
+IDEMPOTENCY_MARKER="/var/lib/.homelab-gitlab-ce-${VERSION}"
+if [[ -f "$IDEMPOTENCY_MARKER" ]]; then
+  echo "GitLab CE ${VERSION} appears to be already installed (marker present). Skipping."
+  exit 0
+fi
+
 # Detect OS
 if [[ -f /etc/os-release ]]; then
   source /etc/os-release
@@ -354,6 +361,7 @@ main() {
   wait_for_gitlab
   configure_backup
   echo "GitLab CE deployed successfully at https://${DOMAIN}"
+  sudo touch "$IDEMPOTENCY_MARKER"
 }
 
 main "$@"

@@ -5,46 +5,48 @@ terraform {
 # Cloud-init configuration for OpenBao secrets manager (Podman)
 
 locals {
-  user_data = <<-EOF
-#cloud-config
-hostname: ${var.hostname}
-fqdn: ${var.hostname}
-manage_etc_hosts: true
+  user_config_core = {
+    hostname         = var.hostname
+    fqdn             = var.hostname
+    manage_etc_hosts = true
 
-users:
-  - name: ${var.username}
-    groups: wheel
-    sudo: ALL=(ALL) NOPASSWD:ALL
-    shell: /bin/bash
-%{if var.password_hash != null~}
-    lock_passwd: false
-    passwd: ${var.password_hash}
-%{endif~}
-    ssh_authorized_keys:
-%{for key in var.ssh_authorized_keys~}
-      - ${key}
-%{endfor~}
-%{if var.password_hash != null~}
+    users = [
+      merge(
+        {
+          name                = var.username
+          groups              = "wheel"
+          sudo                = "ALL=(ALL) NOPASSWD:ALL"
+          shell               = "/bin/bash"
+          ssh_authorized_keys = var.ssh_authorized_keys
+        },
+        var.password_hash != null ? {
+          lock_passwd = false
+          passwd      = var.password_hash
+        } : {}
+      )
+    ]
 
-ssh_pwauth: false
-%{endif~}
+    package_update  = true
+    package_upgrade = true
 
-package_update: true
-package_upgrade: true
+    packages = ["curl", "jq", "podman"]
 
-packages:
-  - curl
-  - jq
-  - podman
+    runcmd = [
+      "loginctl enable-linger ${var.username}",
+      "mkdir -p /opt/openbao/data /opt/openbao/config /opt/openbao/logs",
+      "chown -R ${var.username}:${var.username} /opt/openbao",
+      "touch /var/lib/cloud/instance/boot-finished",
+    ]
 
-runcmd:
-  - loginctl enable-linger ${var.username}
-  - mkdir -p /opt/openbao/data /opt/openbao/config /opt/openbao/logs
-  - chown -R ${var.username}:${var.username} /opt/openbao
-  - touch /var/lib/cloud/instance/boot-finished
+    final_message = "OpenBao VM ready for provisioning after $UPTIME seconds"
+  }
 
-final_message: "OpenBao VM ready for provisioning after $UPTIME seconds"
-EOF
+  user_config = merge(
+    local.user_config_core,
+    var.password_hash != null ? { ssh_pwauth = false } : {}
+  )
+
+  user_data = "#cloud-config\n${yamlencode(local.user_config)}"
 }
 
 output "user_data" {

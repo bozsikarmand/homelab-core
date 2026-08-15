@@ -29,6 +29,13 @@ validate_version() {
 
 validate_version "$MONGODB_VERSION"
 
+# Idempotency guard
+IDEMPOTENCY_MARKER="/var/lib/.homelab-mongodb-${MONGODB_VERSION}"
+if [[ -f "$IDEMPOTENCY_MARKER" ]]; then
+  log_info "MongoDB ${MONGODB_VERSION} appears to be already installed (marker present). Skipping."
+  exit 0
+fi
+
 # Decode secret input safely
 if [[ -z "$ROOT_PASSWORD_B64" ]]; then
   log_error "ROOT_PASSWORD_B64 environment variable is required"
@@ -98,6 +105,7 @@ log_info "Waiting for MongoDB to accept connections..."
 for i in $(seq 1 60); do
   if sudo podman exec mongod mongosh --quiet --eval 'db.runCommand({ ping: 1 })' 2>/dev/null | grep -q 'ok: 1'; then
     log_success "MongoDB is up (version ${MONGODB_VERSION}, port 27017)"
+    sudo touch "$IDEMPOTENCY_MARKER"
     exit 0
   fi
   sleep 2

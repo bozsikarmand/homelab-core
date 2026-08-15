@@ -44,6 +44,13 @@ validate_version() {
 validate_version "$MYSQL_VERSION" "MySQL version"
 validate_non_empty "$ROOT_PASSWORD_B64" "MySQL root password (base64)"
 
+# Idempotency guard
+IDEMPOTENCY_MARKER="/var/lib/.homelab-mysql-${MYSQL_VERSION}"
+if [[ -f "$IDEMPOTENCY_MARKER" ]]; then
+  log_info "MySQL ${MYSQL_VERSION} appears to be already installed (marker present). Skipping."
+  exit 0
+fi
+
 # Decode secret input safely
 ROOT_PASSWORD=$(printf '%s' "$ROOT_PASSWORD_B64" | base64 -d 2>/dev/null) || {
   log_error "Failed to decode MySQL root password"
@@ -104,6 +111,7 @@ log_info "Waiting for MySQL to accept connections..."
 for i in $(seq 1 60); do
   if sudo podman exec mysqld mysqladmin ping --silent 2>/dev/null; then
     log_success "MySQL is up (version ${MYSQL_VERSION}, port 3306)"
+    sudo touch "$IDEMPOTENCY_MARKER"
     exit 0
   fi
   sleep 2
