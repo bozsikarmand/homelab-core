@@ -88,8 +88,8 @@ variable "cloud_image_checksums" {
       "10" = "9fc9e9ff16888bb68ac39b0392e25c9c92684d50c85f1cce6ab549363bbc4b48"
     }
     oracle = {
-      "9"  = null
-      "10" = null
+      "9"  = "415274f04015112eeb972ed8a4e6941cb71df0318c4acba5a760931b7d7c0c69"
+      "10" = "65077d1363f107cd750cdea26c73868c2128b5ed778ee93f0873aa2999228765"
     }
   }
 }
