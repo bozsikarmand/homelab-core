@@ -71,31 +71,36 @@ validate_bool "$ENABLE_UI" "enable-ui"
 
 IMAGE="docker.io/openbao/openbao:${VERSION}@${IMAGE_DIGEST}"
 
-# Idempotency guard: skip install if OpenBao is already installed and running
-if [[ -f ~/.config/systemd/user/openbao.service ]] && systemctl --user is-active openbao >/dev/null 2>&1; then
-  echo "OpenBao ${VERSION} is already installed and running; skipping install."
-  exit 0
-fi
-
-echo "Installing OpenBao ${VERSION} via Podman..."
-
 # Extract host IP from API_ADDR for certificate SAN
 OPENBAO_HOST=$(echo "$API_ADDR" | sed -E 's|https?://||; s|:[0-9]+$||')
 
 # Create config directory
 mkdir -p /opt/openbao/config /opt/openbao/data /opt/openbao/logs /opt/openbao/certs
+mkdir -p ~/.config/systemd/user
 
-# Generate bootstrap self-signed TLS certificate
-openssl genrsa -out /opt/openbao/certs/openbao.key 4096 2>/dev/null
-openssl req -new -x509 -days 365 -key /opt/openbao/certs/openbao.key \
-  -out /opt/openbao/certs/openbao.crt \
-  -subj "/CN=openbao/O=Homelab/C=HU" \
-  -addext "subjectAltName=DNS:openbao,DNS:localhost,DNS:homelab-openbao,IP:127.0.0.1,IP:${OPENBAO_HOST}" 2>/dev/null
-chmod 600 /opt/openbao/certs/openbao.key
-echo "Generated bootstrap TLS certificate for ${OPENBAO_HOST}"
+# Idempotency helpers
+cert_needs_renewal() {
+  local cert="/opt/openbao/certs/openbao.crt"
+  local key="/opt/openbao/certs/openbao.key"
+  if [[ ! -f "$cert" ]] || [[ ! -f "$key" ]]; then
+    return 0
+  fi
+  # Check expiry: renew if expiring within 30 days or not a valid cert.
+  if ! openssl x509 -checkend 2592000 -noout -in "$cert" 2>/dev/null; then
+    return 0
+  fi
+  # Check that the cert covers the current host.
+  local san
+  san=$(openssl x509 -in "$cert" -noout -ext subjectAltName 2>/dev/null | grep -oE 'IP:[^ ,]+|DNS:[^ ,]+' || true)
+  if [[ ! "$san" =~ "IP:${OPENBAO_HOST}" ]] && [[ ! "$san" =~ "DNS:${OPENBAO_HOST}" ]]; then
+    return 0
+  fi
+  return 1
+}
 
-# Create configuration file — TLS enabled from the start
-cat > /opt/openbao/config/config.hcl << EOF
+config_needs_update() {
+  local desired
+  desired=$(cat <<EOF
 ui = ${ENABLE_UI}
 
 listener "tcp" {
@@ -111,12 +116,17 @@ storage "${STORAGE}" {
   path = "/openbao/data"
 }
 EOF
+)
+  local current=""
+  if [[ -f /opt/openbao/config/config.hcl ]]; then
+    current=$(cat /opt/openbao/config/config.hcl)
+  fi
+  [[ "$current" != "$desired" ]]
+}
 
-# Create systemd user directory
-mkdir -p ~/.config/systemd/user
-
-# Create systemd user service for rootless podman
-cat > ~/.config/systemd/user/openbao.service << EOF
+service_needs_update() {
+  local desired
+  desired=$(cat <<EOF
 [Unit]
 Description=OpenBao Secret Management (Podman)
 After=network-online.target
@@ -127,8 +137,8 @@ Type=simple
 Restart=on-failure
 RestartSec=5
 
-ExecStartPre=-/usr/bin/podman rm -f openbao
 ExecStart=/usr/bin/podman run --name openbao \
+  --replace \
   --rm \
   --network=host \
   --userns=keep-id \
@@ -145,6 +155,95 @@ ExecStop=/usr/bin/podman stop openbao
 [Install]
 WantedBy=default.target
 EOF
+)
+  local current=""
+  if [[ -f ~/.config/systemd/user/openbao.service ]]; then
+    current=$(cat ~/.config/systemd/user/openbao.service)
+  fi
+  [[ "$current" != "$desired" ]]
+}
+
+# Fast path: nothing changed and service is healthy.
+if ! cert_needs_renewal && ! config_needs_update && ! service_needs_update; then
+  if systemctl --user is-active openbao >/dev/null 2>&1; then
+    echo "OpenBao ${VERSION} is already installed, configured, and running; skipping."
+    exit 0
+  fi
+fi
+
+echo "Installing / reconciling OpenBao ${VERSION} via Podman..."
+
+# Generate bootstrap self-signed TLS certificate only if missing or expiring.
+if cert_needs_renewal; then
+  openssl genrsa -out /opt/openbao/certs/openbao.key 4096 2>/dev/null
+  openssl req -new -x509 -days 365 -key /opt/openbao/certs/openbao.key \
+    -out /opt/openbao/certs/openbao.crt \
+    -subj "/CN=openbao/O=Homelab/C=HU" \
+    -addext "subjectAltName=DNS:openbao,DNS:localhost,DNS:homelab-openbao,IP:127.0.0.1,IP:${OPENBAO_HOST}" 2>/dev/null
+  chmod 600 /opt/openbao/certs/openbao.key
+  echo "Generated bootstrap TLS certificate for ${OPENBAO_HOST}"
+else
+  echo "Existing TLS certificate is still valid; skipping generation."
+fi
+
+# Write configuration only when it changed.
+if config_needs_update; then
+  cat > /opt/openbao/config/config.hcl << EOF
+ui = ${ENABLE_UI}
+
+listener "tcp" {
+  address       = "0.0.0.0:8200"
+  tls_cert_file = "/openbao/certs/openbao.crt"
+  tls_key_file  = "/openbao/certs/openbao.key"
+}
+
+api_addr     = "${API_ADDR}"
+cluster_addr = "${CLUSTER_ADDR}"
+
+storage "${STORAGE}" {
+  path = "/openbao/data"
+}
+EOF
+  echo "Wrote OpenBao configuration."
+else
+  echo "OpenBao configuration is up to date."
+fi
+
+# Write systemd service only when it changed.
+if service_needs_update; then
+  cat > ~/.config/systemd/user/openbao.service << EOF
+[Unit]
+Description=OpenBao Secret Management (Podman)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=5
+
+ExecStart=/usr/bin/podman run --name openbao \
+  --replace \
+  --rm \
+  --network=host \
+  --userns=keep-id \
+  -v /opt/openbao/config:/openbao/config:z \
+  -v /opt/openbao/data:/openbao/data:z \
+  -v /opt/openbao/logs:/openbao/logs:z \
+  -v /opt/openbao/certs:/openbao/certs:z \
+  --cap-add=IPC_LOCK \
+  --entrypoint bao \
+  ${IMAGE} server -config=/openbao/config/config.hcl
+
+ExecStop=/usr/bin/podman stop openbao
+
+[Install]
+WantedBy=default.target
+EOF
+  echo "Wrote OpenBao systemd service."
+else
+  echo "OpenBao systemd service is up to date."
+fi
 
 # Create auto-unseal script
 mkdir -p ~/.local/bin
