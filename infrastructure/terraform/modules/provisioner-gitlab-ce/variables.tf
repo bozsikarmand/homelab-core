@@ -63,6 +63,10 @@ variable "gitlab_version" {
   description = "GitLab CE Docker image tag"
   type        = string
   default     = "latest"
+  validation {
+    condition     = var.gitlab_version == null || var.gitlab_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.gitlab_version))
+    error_message = "gitlab_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 variable "ssh_shell_port" {

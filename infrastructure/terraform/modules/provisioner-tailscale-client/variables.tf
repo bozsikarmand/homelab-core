@@ -77,4 +77,8 @@ variable "tailscale_version" {
   description = "Tailscale version to install (latest if empty)"
   type        = string
   default     = ""
+  validation {
+    condition     = var.tailscale_version == null || var.tailscale_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.tailscale_version))
+    error_message = "tailscale_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }

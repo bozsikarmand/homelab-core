@@ -47,6 +47,10 @@ variable "openbao_version" {
   description = "OpenBao version"
   type        = string
   default     = "2.5.1"
+  validation {
+    condition     = var.openbao_version == null || var.openbao_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.openbao_version))
+    error_message = "openbao_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 variable "storage_backend" {

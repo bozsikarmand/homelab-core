@@ -1,0 +1,29 @@
+# Copy this file to backend.tf and fill in the real S3 endpoint / credentials
+# (via environment variables or AWS-style config) to enable remote state with
+# encryption and locking.
+#
+# Required environment variables:
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (or equivalent S3 credentials)
+#
+# See also: docs/terraform-remote-backend.md
+
+terraform {
+  backend "s3" {
+    bucket       = "homelab-terraform-state"
+    key          = "prod/terraform.tfstate"
+    region       = "us-east-1"
+    endpoint     = "https://s3.homelab.example"
+    use_path_style = true
+
+    # Security / locking
+    encrypt        = true
+    kms_key_id     = "arn:aws:kms:us-east-1:000000000000:key/homelab-terraform-state"
+    dynamodb_table = "homelab-terraform-locks"
+
+    # The homelab S3-compatible store may not implement all AWS APIs.
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+  }
+}

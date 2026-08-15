@@ -49,6 +49,10 @@ variable "openbao_version" {
   description = "OpenBao version to install"
   type        = string
   default     = "2.1.0"
+  validation {
+    condition     = var.openbao_version == null || var.openbao_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.openbao_version))
+    error_message = "openbao_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 variable "service_id" {

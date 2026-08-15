@@ -47,4 +47,8 @@ variable "node_version" {
   description = "Node.js version to install"
   type        = string
   default     = "22"
+  validation {
+    condition     = var.node_version == null || var.node_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.node_version))
+    error_message = "node_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }

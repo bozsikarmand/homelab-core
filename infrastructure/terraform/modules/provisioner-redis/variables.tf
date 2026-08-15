@@ -29,6 +29,10 @@ variable "bastion_private_key_path" {
 variable "redis_version" {
   type    = string
   default = "7-alpine"
+  validation {
+    condition     = var.redis_version == null || var.redis_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.redis_version))
+    error_message = "redis_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 variable "password" {

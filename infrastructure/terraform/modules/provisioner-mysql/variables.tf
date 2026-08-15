@@ -29,6 +29,10 @@ variable "bastion_private_key_path" {
 variable "mysql_version" {
   type    = string
   default = "8.4"
+  validation {
+    condition     = var.mysql_version == null || var.mysql_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.mysql_version))
+    error_message = "mysql_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 variable "root_password" {

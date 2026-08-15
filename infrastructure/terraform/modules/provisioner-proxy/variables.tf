@@ -25,6 +25,10 @@ variable "traefik_version" {
   description = "Traefik version"
   type        = string
   default     = "3.6.11"
+  validation {
+    condition     = var.traefik_version == null || var.traefik_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.traefik_version))
+    error_message = "traefik_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 variable "traefik_config_dir" {
