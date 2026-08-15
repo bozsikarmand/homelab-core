@@ -92,7 +92,7 @@ cert_needs_renewal() {
   # Check that the cert covers the current host.
   local san
   san=$(openssl x509 -in "$cert" -noout -ext subjectAltName 2>/dev/null | grep -oE 'IP:[^ ,]+|DNS:[^ ,]+' || true)
-  if [[ ! "$san" =~ "IP:${OPENBAO_HOST}" ]] && [[ ! "$san" =~ "DNS:${OPENBAO_HOST}" ]]; then
+  if [[ ! "$san" =~ IP:${OPENBAO_HOST} ]] && [[ ! "$san" =~ DNS:${OPENBAO_HOST} ]]; then
     return 0
   fi
   return 1
