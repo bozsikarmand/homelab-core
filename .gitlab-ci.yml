@@ -83,6 +83,15 @@ remote-exec-safety-check:
   script:
     - node scripts/verify-remote-exec-safety.mjs
 
+backend-template-check:
+  stage: validate
+  image: node:${NODE_VERSION}-alpine
+  tags:
+    - homelab
+    - podman
+  script:
+    - node scripts/verify-backend-template.mjs
+
 shellcheck:
   stage: validate
   image: koalaman/shellcheck-alpine:latest

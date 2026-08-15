@@ -29,6 +29,10 @@ variable "bastion_private_key_path" {
 variable "mongodb_version" {
   type    = string
   default = "8.0"
+  validation {
+    condition     = var.mongodb_version == null || var.mongodb_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.mongodb_version))
+    error_message = "mongodb_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 variable "root_password" {

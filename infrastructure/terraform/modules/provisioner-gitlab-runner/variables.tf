@@ -65,6 +65,10 @@ variable "runner_version" {
   description = "GitLab Runner version (default: latest stable)"
   type        = string
   default     = ""
+  validation {
+    condition     = var.runner_version == null || var.runner_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.runner_version))
+    error_message = "runner_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 variable "docker_default_image" {

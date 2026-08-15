@@ -25,6 +25,10 @@ variable "headscale_version" {
   description = "Headscale version"
   type        = string
   default     = "0.23.0"
+  validation {
+    condition     = var.headscale_version == null || var.headscale_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.headscale_version))
+    error_message = "headscale_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 variable "server_url" {
@@ -55,6 +59,10 @@ variable "ui_version" {
   description = "Headplane version"
   type        = string
   default     = "0.6.1"
+  validation {
+    condition     = var.ui_version == null || var.ui_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.ui_version))
+    error_message = "ui_version must be a valid image version tag (alphanumeric, ., _, -)."
+  }
 }
 
 # Initial users
