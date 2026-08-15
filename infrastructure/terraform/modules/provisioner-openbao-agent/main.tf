@@ -1,3 +1,13 @@
+terraform {
+  required_version = ">= 1.5.0"
+  required_providers {
+    null = {
+      source  = "hashicorp/null"
+      version = "3.3.0"
+    }
+  }
+}
+
 locals {
   vm_ip = replace(var.vm_ip, "/\\/.*/", "")
 

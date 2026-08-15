@@ -1,3 +1,7 @@
+terraform {
+  required_version = ">= 1.5.0"
+}
+
 # Cloud-init configuration for documentation site (nginx + VitePress)
 
 locals {
@@ -46,4 +50,5 @@ EOF
 output "user_data" {
   description = "Cloud-init user data for docs VM"
   value       = local.user_data
+  sensitive   = true
 }

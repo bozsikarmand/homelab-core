@@ -1,3 +1,13 @@
+terraform {
+  required_version = ">= 1.5.0"
+  required_providers {
+    null = {
+      source  = "hashicorp/null"
+      version = "3.3.0"
+    }
+  }
+}
+
 # Provisioner for documentation site (VitePress + nginx)
 
 resource "null_resource" "upload_scripts" {
