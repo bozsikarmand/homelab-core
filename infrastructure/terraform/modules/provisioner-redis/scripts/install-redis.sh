@@ -44,6 +44,13 @@ validate_version() {
 validate_version "$REDIS_VERSION" "Redis version"
 validate_non_empty "$REDIS_PASSWORD_B64" "Redis password (base64)"
 
+# Idempotency guard
+IDEMPOTENCY_MARKER="/var/lib/.homelab-redis-${REDIS_VERSION}"
+if [[ -f "$IDEMPOTENCY_MARKER" ]]; then
+  log_info "Redis ${REDIS_VERSION} appears to be already installed (marker present). Skipping."
+  exit 0
+fi
+
 # Decode secret input safely
 REDIS_PASSWORD=$(printf '%s' "$REDIS_PASSWORD_B64" | base64 -d 2>/dev/null) || {
   log_error "Failed to decode Redis password"
@@ -110,6 +117,7 @@ log_info "Waiting for Redis to answer PING..."
 for i in $(seq 1 30); do
   if sudo podman exec redis redis-cli -a "$REDIS_PASSWORD" --no-auth-warning PING 2>/dev/null | grep -q PONG; then
     log_success "Redis is up (version ${REDIS_VERSION}, port 6379)"
+    sudo touch "$IDEMPOTENCY_MARKER"
     exit 0
   fi
   sleep 2

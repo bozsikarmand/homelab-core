@@ -82,6 +82,13 @@ validate_domain_optional "$DOMAIN" "Domain"
 validate_bool "$CLOUDFLARE_ONLY" "cloudflare-only"
 validate_url_optional "$HTTP_PROVIDER_URL" "HTTP provider URL"
 
+# Idempotency guard
+IDEMPOTENCY_MARKER="/var/lib/.homelab-traefik-${TRAEFIK_VERSION}"
+if [[ -f "$IDEMPOTENCY_MARKER" ]]; then
+  log_info "Traefik ${TRAEFIK_VERSION} appears to be already installed (marker present). Skipping."
+  exit 0
+fi
+
 # Read certificates from files if provided
 if [[ -n "$CF_ORIGIN_CERT_FILE" ]] && [[ -f "$CF_ORIGIN_CERT_FILE" ]]; then
     CF_ORIGIN_CERT=$(cat "$CF_ORIGIN_CERT_FILE")
@@ -276,6 +283,7 @@ systemctl start traefik
 sleep 3
 if systemctl is-active --quiet traefik; then
     log_success "Traefik is running"
+    touch "$IDEMPOTENCY_MARKER"
 else
     log_error "Traefik failed to start"
     journalctl -u traefik -n 50

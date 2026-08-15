@@ -49,6 +49,13 @@ validate_version "$VERSION" "Keycloak version"
 validate_non_empty "$ADMIN_PASSWORD_B64" "Admin password (base64)"
 validate_non_empty "$DB_PASSWORD_B64" "DB password (base64)"
 
+# Idempotency guard
+IDEMPOTENCY_MARKER="/var/lib/.homelab-keycloak-${VERSION}"
+if [[ -f "$IDEMPOTENCY_MARKER" ]]; then
+  echo "Keycloak ${VERSION} appears to be already installed (marker present). Skipping."
+  exit 0
+fi
+
 # Decode secret inputs safely
 ADMIN_PASSWORD=$(printf '%s' "$ADMIN_PASSWORD_B64" | base64 -d 2>/dev/null) || {
   echo "ERROR: Failed to decode admin password" >&2
@@ -136,3 +143,4 @@ EOF
 
 echo "Keycloak installation complete."
 echo "Start with: cd /opt/keycloak && podman-compose --env-file .env up -d"
+sudo touch "$IDEMPOTENCY_MARKER"
