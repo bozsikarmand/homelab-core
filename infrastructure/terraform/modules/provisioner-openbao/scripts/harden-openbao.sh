@@ -69,6 +69,8 @@ if [[ -n "$ALLOWED_IPS" ]]; then
   IFS=',' read -ra IPS <<< "$ALLOWED_IPS"
   for ip in "${IPS[@]}"; do
     ip=$(echo "$ip" | xargs)  # trim whitespace
+    [[ -z "$ip" ]] && continue
+    validate_ip "$ip"
     echo "  Allowing IP: $ip"
     sudo firewall-cmd --permanent --add-rich-rule="rule family=\"ipv4\" source address=\"$ip\" port port=\"8200\" protocol=\"tcp\" accept"
   done

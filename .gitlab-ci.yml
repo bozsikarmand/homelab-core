@@ -74,6 +74,15 @@ cloud-image-checksum-check:
   script:
     - node scripts/verify-cloud-image-checksums.mjs
 
+remote-exec-safety-check:
+  stage: validate
+  image: node:${NODE_VERSION}-alpine
+  tags:
+    - homelab
+    - podman
+  script:
+    - node scripts/verify-remote-exec-safety.mjs
+
 shellcheck:
   stage: validate
   image: koalaman/shellcheck-alpine:latest

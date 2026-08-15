@@ -215,12 +215,22 @@ variable "ip_address" {
   description = "Static IP address with CIDR (e.g., '192.168.1.100/24') or 'dhcp'"
   type        = string
   default     = "dhcp"
+
+  validation {
+    condition     = var.ip_address == "dhcp" || can(regex("^(([0-9]{1,3})\\.){3}[0-9]{1,3}/[0-9]{1,2}$", var.ip_address))
+    error_message = "ip_address must be 'dhcp' or a valid IPv4 address with CIDR (e.g. 192.168.1.100/24)."
+  }
 }
 
 variable "gateway" {
   description = "Gateway IP address (required if static IP)"
   type        = string
   default     = null
+
+  validation {
+    condition     = var.gateway == null || can(regex("^(([0-9]{1,3})\\.){3}[0-9]{1,3}$", var.gateway))
+    error_message = "gateway must be a valid IPv4 address."
+  }
 }
 
 variable "dns_servers" {
@@ -346,6 +356,11 @@ variable "ssh_jump_host" {
   description = "SSH jump host for accessing VMs on private networks (e.g., root@proxmox-ip)"
   type        = string
   default     = null
+
+  validation {
+    condition     = var.ssh_jump_host == null || var.ssh_jump_host == "" || can(regex("^([a-z_][a-z0-9_-]*@)?([a-zA-Z0-9][a-zA-Z0-9.-]*|[0-9]{1,3}(\\.[0-9]{1,3}){3})$", var.ssh_jump_host))
+    error_message = "ssh_jump_host must be a valid hostname or IPv4 address, optionally prefixed with user@."
+  }
 }
 
 variable "ssh_private_key_path" {
@@ -363,6 +378,11 @@ variable "ssh_bastion_key_path" {
   description = "Path to SSH private key for the bastion/jump host (defaults to ssh_private_key_path)"
   type        = string
   default     = null
+
+  validation {
+    condition     = var.ssh_bastion_key_path == null || can(regex("^[-_.~/a-zA-Z0-9]+$", var.ssh_bastion_key_path))
+    error_message = "ssh_bastion_key_path must be a valid file path (alphanumeric, ., _, -, ~, /)."
+  }
 }
 
 variable "ssh_bastion_user" {
