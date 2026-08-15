@@ -40,32 +40,43 @@ if [[ -z "$TUNNEL_TOKEN" ]]; then
     exit 1
 fi
 
-log_info "Installing Cloudflare Tunnel (cloudflared)..."
+: "${CLOUDFLARED_VERSION:=2025.2.1}"
 
-log_info "Adding Cloudflare repository..."
-cat > /etc/yum.repos.d/cloudflare-cloudflared.repo << 'EOF'
-[cloudflare-cloudflared]
-name=cloudflared (stable)
-baseurl=https://pkg.cloudflare.com/cloudflared/rpm
-enabled=1
-type=rpm
-gpgcheck=1
-gpgkey=https://pkg.cloudflare.com/cloudflare-main.gpg
-EOF
+log_info "Installing Cloudflare Tunnel (cloudflared) version ${CLOUDFLARED_VERSION}..."
 
+ARCH=$(uname -m)
+case $ARCH in
+    x86_64) CLOUDFLARED_ARCH="amd64" ;;
+    aarch64) CLOUDFLARED_ARCH="arm64" ;;
+    *) log_error "Unsupported architecture: $ARCH"; exit 1 ;;
+esac
+
+# Prefer the Cloudflare package repository, which is signed. If it is
+# unavailable, fall back to a version-pinned GitHub release and verify its
+# checksum against the published checksums file (F-P4-002).
 log_info "Installing cloudflared..."
 dnf install -y cloudflared || {
     log_error "Failed to install cloudflared from repository"
-    ARCH=$(uname -m)
-    case $ARCH in
-        x86_64) CLOUDFLARED_ARCH="amd64" ;;
-        aarch64) CLOUDFLARED_ARCH="arm64" ;;
-        *) log_error "Unsupported architecture: $ARCH"; exit 1 ;;
-    esac
-    log_info "Trying fallback: direct download..."
-    CLOUDFLARED_URL="https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${CLOUDFLARED_ARCH}.rpm"
-    curl -fSL -o /tmp/cloudflared.rpm "$CLOUDFLARED_URL"
-    dnf install -y /tmp/cloudflared.rpm
+    log_info "Trying fallback: direct download of version ${CLOUDFLARED_VERSION}..."
+
+    CLOUDFLARED_BASE="https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}"
+    CLOUDFLARED_RPM="cloudflared-linux-${CLOUDFLARED_ARCH}.rpm"
+
+    curl -fSL -o "/tmp/${CLOUDFLARED_RPM}" "${CLOUDFLARED_BASE}/${CLOUDFLARED_RPM}"
+    curl -fSL -o "/tmp/checksums.txt" "${CLOUDFLARED_BASE}/checksums.txt"
+
+    EXPECTED_SHA256=$(grep "${CLOUDFLARED_RPM}$" /tmp/checksums.txt | awk '{print $1}')
+    if [[ -z "$EXPECTED_SHA256" ]]; then
+        log_error "Could not find checksum for ${CLOUDFLARED_RPM}"
+        exit 1
+    fi
+
+    echo "${EXPECTED_SHA256}  /tmp/${CLOUDFLARED_RPM}" | sha256sum -c - || {
+        log_error "Checksum verification failed for ${CLOUDFLARED_RPM}"
+        exit 1
+    }
+
+    dnf install -y "/tmp/${CLOUDFLARED_RPM}"
 }
 
 if ! command -v cloudflared &> /dev/null; then
