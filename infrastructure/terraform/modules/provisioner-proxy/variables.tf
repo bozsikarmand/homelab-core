@@ -123,3 +123,30 @@ variable "warp_access_enabled" {
   type        = bool
   default     = false
 }
+
+# WireGuard-over-WebSocket VPN (wstunnel)
+variable "wstunnel_enabled" {
+  description = "Install wstunnel + WireGuard Easy VPN on the proxy VM"
+  type        = bool
+  default     = true
+}
+
+variable "wstunnel_domain" {
+  description = "Public hostname for the VPN endpoint (e.g., vpn.example.com)"
+  type        = string
+  default     = ""
+}
+
+variable "wstunnel_prefix" {
+  description = "Secret WebSocket upgrade path prefix for wstunnel clients"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "wg_easy_ui_password" {
+  description = "Initial admin password for the wg-easy web UI"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
