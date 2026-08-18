@@ -201,6 +201,41 @@ EOF
   }
 }
 
+# Install WireGuard + wstunnel VPN
+resource "null_resource" "install_wstunnel_wireguard" {
+  count      = var.wstunnel_enabled ? 1 : 0
+  depends_on = [null_resource.install_cloudflared]
+
+  connection {
+    type        = "ssh"
+    host        = var.ssh_host
+    user        = var.ssh_user
+    private_key = file(var.ssh_private_key_path)
+    port        = var.ssh_port
+
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
+  }
+
+  provisioner "file" {
+    content     = <<-EOF
+DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
+WG_HOST=$(printf '%s' '${base64encode(var.wstunnel_domain != "" ? var.wstunnel_domain : "vpn.${var.domain}")}' | base64 -d)
+WSTUNNEL_PREFIX=$(printf '%s' '${base64encode(var.wstunnel_prefix)}' | base64 -d)
+WG_EASY_UI_PASSWORD=$(printf '%s' '${base64encode(var.wg_easy_ui_password)}' | base64 -d)
+EOF
+    destination = "/tmp/wstunnel-wireguard.env"
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "chmod 600 /tmp/wstunnel-wireguard.env",
+      "set -a; . /tmp/wstunnel-wireguard.env; set +a; sudo /opt/install/scripts/install-wstunnel-wireguard.sh; shred -u /tmp/wstunnel-wireguard.env 2>/dev/null || rm -f /tmp/wstunnel-wireguard.env",
+    ]
+  }
+}
+
 # Finalize proxy installation
 resource "null_resource" "finalize_proxy" {
   depends_on = [
@@ -208,6 +243,7 @@ resource "null_resource" "finalize_proxy" {
     null_resource.upload_routing_configs,
     null_resource.install_cloudflared,
     null_resource.setup_warp_access,
+    null_resource.install_wstunnel_wireguard,
   ]
 
   connection {
