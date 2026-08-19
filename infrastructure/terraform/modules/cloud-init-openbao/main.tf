@@ -35,6 +35,8 @@ locals {
       "loginctl enable-linger ${var.username}",
       "mkdir -p /opt/openbao/data /opt/openbao/config /opt/openbao/logs",
       "chown -R ${var.username}:${var.username} /opt/openbao",
+      "mkdir -p /etc/containers/registries.conf.d",
+      "echo 'unqualified-search-registries = [\"docker.io\"]' > /etc/containers/registries.conf.d/99-homelab.conf",
       "touch /var/lib/cloud/instance/boot-finished",
     ]
 

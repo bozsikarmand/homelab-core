@@ -188,9 +188,9 @@ entryPoints:
   gaming:
     address: "$BIND_ADDRESS:25565"
 
-  # Internal entrypoint for HTTP provider polling (no dashboard)
+  # Internal entrypoint for dashboard/API (no external access)
   traefik:
-    address: "127.0.0.1:8080"
+    address: "127.0.0.1:8081"
 
 providers:
   file:

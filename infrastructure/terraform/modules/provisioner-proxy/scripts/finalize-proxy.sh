@@ -86,8 +86,8 @@ done
 echo ""
 echo "=== Traefik Dashboard ==="
 echo "Access via SSH tunnel:"
-echo "  ssh -L 8080:localhost:8080 deploy@$(hostname -I | awk '{print $1}')"
-echo "  Then open: http://localhost:8080/dashboard/"
+echo "  ssh -L 8081:localhost:8081 deploy@$(hostname -I | awk '{print $1}')"
+echo "  Then open: http://localhost:8081/dashboard/"
 
 echo ""
 echo "=== Resource Usage ==="

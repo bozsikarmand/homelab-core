@@ -161,6 +161,10 @@ locals {
       "mkdir -p /etc/traefik/certs",
       "mkdir -p /var/log/traefik",
 
+      # Podman short-name resolution (docker.io)
+      "mkdir -p /etc/containers/registries.conf.d",
+      "echo 'unqualified-search-registries = [\"docker.io\"]' > /etc/containers/registries.conf.d/99-homelab.conf",
+
       # Restart SSHD
       "systemctl restart sshd",
     ]

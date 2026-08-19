@@ -32,6 +32,8 @@ locals {
       "firewall-cmd --reload",
       "dnf config-manager --enable ol9_developer_EPEL || dnf install -y oracle-epel-release-el9",
       "dnf install -y podman-compose",
+      "mkdir -p /etc/containers/registries.conf.d",
+      "echo 'unqualified-search-registries = [\"docker.io\"]' > /etc/containers/registries.conf.d/99-homelab.conf",
       "loginctl enable-linger ${var.username}",
       "mkdir -p /opt/keycloak/data/postgres",
       "chown -R ${var.username}:${var.username} /opt/keycloak",
