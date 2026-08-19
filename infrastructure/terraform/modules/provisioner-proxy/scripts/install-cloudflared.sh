@@ -46,8 +46,8 @@ log_info "Installing Cloudflare Tunnel (cloudflared) version ${CLOUDFLARED_VERSI
 
 ARCH=$(uname -m)
 case $ARCH in
-    x86_64) CLOUDFLARED_ARCH="amd64" ;;
-    aarch64) CLOUDFLARED_ARCH="arm64" ;;
+    x86_64) CLOUDFLARED_ARCH="amd64"; CLOUDFLARED_RPM_ARCH="x86_64" ;;
+    aarch64) CLOUDFLARED_ARCH="arm64"; CLOUDFLARED_RPM_ARCH="aarch64" ;;
     *) log_error "Unsupported architecture: $ARCH"; exit 1 ;;
 esac
 
@@ -60,7 +60,7 @@ dnf install -y cloudflared || {
     log_info "Trying fallback: direct download of version ${CLOUDFLARED_VERSION}..."
 
     CLOUDFLARED_BASE="https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}"
-    CLOUDFLARED_RPM="cloudflared-linux-${CLOUDFLARED_ARCH}.rpm"
+    CLOUDFLARED_RPM="cloudflared-linux-${CLOUDFLARED_RPM_ARCH}.rpm"
 
     curl -fSL -o "/tmp/${CLOUDFLARED_RPM}" "${CLOUDFLARED_BASE}/${CLOUDFLARED_RPM}"
     curl -fSL -o "/tmp/checksums.txt" "${CLOUDFLARED_BASE}/checksums.txt"
