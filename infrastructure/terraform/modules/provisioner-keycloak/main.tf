@@ -139,9 +139,17 @@ resource "null_resource" "start_keycloak" {
 
   provisioner "remote-exec" {
     inline = [
-      "cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d",
+      "cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d postgres",
+      "echo 'Waiting for Postgres to become healthy...'",
+      "for i in $(seq 1 60); do",
+      "  status=$(/usr/bin/podman inspect -f '{{.State.Health.Status}}' keycloak-postgres 2>/dev/null || echo starting)",
+      "  if [[ \"$status\" == 'healthy' ]]; then echo 'Postgres is healthy'; break; fi",
+      "  sleep 2",
+      "  if [[ $i -eq 60 ]]; then echo 'ERROR: Postgres did not become healthy' >&2; /usr/bin/podman logs keycloak-postgres --tail 50 >&2; exit 1; fi",
+      "done",
+      "cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d keycloak",
       "echo 'Waiting for Keycloak to start...'",
-      "sleep 60",
+      "sleep 30",
       "/usr/bin/podman ps",
       "echo 'Keycloak started successfully'",
     ]
