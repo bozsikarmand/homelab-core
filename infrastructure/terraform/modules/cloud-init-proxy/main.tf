@@ -151,8 +151,8 @@ locals {
       "firewall-cmd --permanent --zone=public --set-target=DROP",
       "firewall-cmd --reload",
 
-      # SELinux enforcing
-      "setenforce 1",
+      # SELinux enforcing (ignore failure if SELinux is disabled in the image)
+      "setenforce 1 || true",
       "sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config",
 
       # Create directories for Traefik
