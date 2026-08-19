@@ -45,7 +45,14 @@ locals {
     package_update  = true
     package_upgrade = true
     packages        = local.all_packages
-    runcmd          = concat(var.runcmd, ["touch /var/lib/cloud/instance/boot-finished"])
+    runcmd          = concat(
+      var.runcmd,
+      [
+        "mkdir -p /etc/containers/registries.conf.d",
+        "echo 'unqualified-search-registries = [\"docker.io\"]' > /etc/containers/registries.conf.d/99-homelab.conf",
+        "touch /var/lib/cloud/instance/boot-finished",
+      ]
+    )
     final_message   = "${var.hostname} ready for provisioning after $UPTIME seconds"
   }
 
