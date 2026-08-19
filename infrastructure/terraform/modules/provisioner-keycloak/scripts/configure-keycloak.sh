@@ -78,14 +78,23 @@ echo "Configuring Keycloak realm: ${REALM}..."
 
 # Wait for Keycloak to be ready
 echo "Waiting for Keycloak to be ready..."
+KEYCLOAK_READY=false
 for i in {1..30}; do
   if podman exec keycloak /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user "$ADMIN_USER" --password "$ADMIN_PASSWORD" 2>/dev/null; then
     echo "Keycloak is ready"
+    KEYCLOAK_READY=true
     break
   fi
   echo "Waiting... ($i/30)"
   sleep 10
 done
+
+if [[ "$KEYCLOAK_READY" != "true" ]]; then
+  echo "ERROR: Keycloak did not become ready" >&2
+  podman ps >&2
+  podman logs keycloak --tail 50 >&2 || true
+  exit 1
+fi
 
 # Create realm
 echo "Creating realm: ${REALM}"

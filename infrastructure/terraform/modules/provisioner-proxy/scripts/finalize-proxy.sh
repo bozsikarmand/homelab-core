@@ -21,13 +21,11 @@ log_info "Finalizing Proxy VM installation..."
 
 systemctl enable traefik
 systemctl enable cloudflared 2>/dev/null || true
-systemctl enable wg-quick@wg0 2>/dev/null || true
 systemctl enable wstunnel-server 2>/dev/null || true
 systemctl enable wg-easy 2>/dev/null || true
 
 systemctl start traefik || true
 systemctl start cloudflared 2>/dev/null || true
-systemctl start wg-quick@wg0 2>/dev/null || true
 systemctl start wstunnel-server 2>/dev/null || true
 systemctl start wg-easy 2>/dev/null || true
 
