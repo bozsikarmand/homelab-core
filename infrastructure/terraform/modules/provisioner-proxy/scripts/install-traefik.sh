@@ -114,9 +114,15 @@ log_info "  Cloudflare-only mode: $CLOUDFLARE_ONLY"
 [[ -n "$DOMAIN" ]] && log_info "  Domain: $DOMAIN"
 
 # Download Traefik
-TRAEFIK_URL="https://github.com/traefik/traefik/releases/download/v${TRAEFIK_VERSION}/traefik_v${TRAEFIK_VERSION}_linux_amd64.tar.gz"
+ARCH=$(uname -m)
+case "$ARCH" in
+  x86_64) TRAEFIK_ARCH="linux_amd64" ;;
+  aarch64|arm64) TRAEFIK_ARCH="linux_arm64" ;;
+  *) log_error "Unsupported architecture: $ARCH"; exit 1 ;;
+esac
+TRAEFIK_URL="https://github.com/traefik/traefik/releases/download/v${TRAEFIK_VERSION}/traefik_v${TRAEFIK_VERSION}_${TRAEFIK_ARCH}.tar.gz"
 
-log_info "Downloading Traefik..."
+log_info "Downloading Traefik for ${TRAEFIK_ARCH}..."
 cd /tmp
 curl -fSL -o traefik.tar.gz "$TRAEFIK_URL" || {
     log_error "Failed to download Traefik"

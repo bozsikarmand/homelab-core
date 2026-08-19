@@ -90,6 +90,8 @@ POSTGRES_USER=keycloak
 POSTGRES_PASSWORD=${DB_PASSWORD}
 POSTGRES_DB=keycloak
 EOF
+chown deploy:deploy /opt/keycloak/.env || true
+chmod 600 /opt/keycloak/.env || true
 
 # Create podman-compose.yml
 cat > /opt/keycloak/podman-compose.yml << 'EOF'
