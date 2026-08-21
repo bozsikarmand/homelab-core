@@ -145,4 +145,12 @@ EOF
 
 echo "Keycloak installation complete."
 echo "Start with: cd /opt/keycloak && podman-compose --env-file .env up -d"
+
+echo "Opening Keycloak ports in firewall..."
+sudo dnf install -y firewalld 2>/dev/null || true
+sudo systemctl enable --now firewalld 2>/dev/null || true
+sudo firewall-cmd --permanent --add-port=8080/tcp 2>/dev/null || true
+sudo firewall-cmd --permanent --add-port=9000/tcp 2>/dev/null || true
+sudo firewall-cmd --reload 2>/dev/null || true
+
 sudo touch "$IDEMPOTENCY_MARKER"
