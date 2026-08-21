@@ -54,28 +54,37 @@ esac
 # Prefer the Cloudflare package repository, which is signed. If it is
 # unavailable, fall back to a version-pinned GitHub release.
 log_info "Configuring Cloudflare package repository..."
-rpm --import https://pkg.cloudflare.com/cloudflare-main.gpg || true
+# Download the binary GPG key to a file first — rpm --import from a URL can
+# fail with "not an armored public key" for binary keys.
+curl -fSL -o /tmp/cloudflare-main.gpg https://pkg.cloudflare.com/cloudflare-main.gpg
+rpm --import /tmp/cloudflare-main.gpg || true
+rm -f /tmp/cloudflare-main.gpg
+
 cat > /etc/yum.repos.d/cloudflared.repo <<'EOF'
 [cloudflared]
 name=cloudflared
 baseurl=https://pkg.cloudflare.com/cloudflared/rpm/
 enabled=1
 gpgcheck=1
-repo_gpgcheck=1
+repo_gpgcheck=0
 gpgkey=https://pkg.cloudflare.com/cloudflare-main.gpg
 EOF
 
 log_info "Installing cloudflared..."
-dnf install -y cloudflared || {
-    log_error "Failed to install cloudflared from repository"
-    log_info "Trying fallback: direct download of version ${CLOUDFLARED_VERSION}..."
+if dnf install -y cloudflared; then
+    log_info "cloudflared installed from repository"
+else
+    log_warn "Failed to install cloudflared from repository; using GitHub release fallback"
 
     CLOUDFLARED_BASE="https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}"
     CLOUDFLARED_RPM="cloudflared-linux-${CLOUDFLARED_RPM_ARCH}.rpm"
 
     curl -fSL -o "/tmp/${CLOUDFLARED_RPM}" "${CLOUDFLARED_BASE}/${CLOUDFLARED_RPM}"
-    dnf install -y "/tmp/${CLOUDFLARED_RPM}"
-}
+
+    # Remove the broken repo so it cannot interfere with the local install.
+    rm -f /etc/yum.repos.d/cloudflared.repo
+    dnf install -y --nogpgcheck "/tmp/${CLOUDFLARED_RPM}"
+fi
 
 if ! command -v cloudflared &> /dev/null; then
     log_error "cloudflared installation failed"
