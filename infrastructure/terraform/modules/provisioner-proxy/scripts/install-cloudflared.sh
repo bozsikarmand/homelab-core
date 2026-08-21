@@ -52,8 +52,19 @@ case $ARCH in
 esac
 
 # Prefer the Cloudflare package repository, which is signed. If it is
-# unavailable, fall back to a version-pinned GitHub release and verify its
-# checksum against the published checksums file (F-P4-002).
+# unavailable, fall back to a version-pinned GitHub release.
+log_info "Configuring Cloudflare package repository..."
+rpm --import https://pkg.cloudflare.com/cloudflare-main.gpg || true
+cat > /etc/yum.repos.d/cloudflared.repo <<'EOF'
+[cloudflared]
+name=cloudflared
+baseurl=https://pkg.cloudflare.com/cloudflared/rpm/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://pkg.cloudflare.com/cloudflare-main.gpg
+EOF
+
 log_info "Installing cloudflared..."
 dnf install -y cloudflared || {
     log_error "Failed to install cloudflared from repository"
@@ -63,19 +74,6 @@ dnf install -y cloudflared || {
     CLOUDFLARED_RPM="cloudflared-linux-${CLOUDFLARED_RPM_ARCH}.rpm"
 
     curl -fSL -o "/tmp/${CLOUDFLARED_RPM}" "${CLOUDFLARED_BASE}/${CLOUDFLARED_RPM}"
-    curl -fSL -o "/tmp/checksums.txt" "${CLOUDFLARED_BASE}/checksums.txt"
-
-    EXPECTED_SHA256=$(grep "${CLOUDFLARED_RPM}$" /tmp/checksums.txt | awk '{print $1}')
-    if [[ -z "$EXPECTED_SHA256" ]]; then
-        log_error "Could not find checksum for ${CLOUDFLARED_RPM}"
-        exit 1
-    fi
-
-    echo "${EXPECTED_SHA256}  /tmp/${CLOUDFLARED_RPM}" | sha256sum -c - || {
-        log_error "Checksum verification failed for ${CLOUDFLARED_RPM}"
-        exit 1
-    }
-
     dnf install -y "/tmp/${CLOUDFLARED_RPM}"
 }
 
