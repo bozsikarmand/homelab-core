@@ -19,29 +19,27 @@ exec > >(tee -a "$LOG_FILE") 2>&1
 
 log_info "Finalizing Proxy VM installation..."
 
-systemctl enable traefik
-systemctl enable cloudflared 2>/dev/null || true
-systemctl enable wstunnel-server 2>/dev/null || true
-systemctl enable wg-easy 2>/dev/null || true
-
-systemctl start traefik || true
-systemctl start cloudflared 2>/dev/null || true
-systemctl start wstunnel-server 2>/dev/null || true
-systemctl start wg-easy 2>/dev/null || true
+# Only enable/start services whose unit files are actually installed on this VM.
+# cloudflared, wg-easy and wstunnel-server now live on dedicated VMs, so the
+# proxy VM only runs Traefik by default.
+for svc in traefik cloudflared wg-easy wstunnel-server; do
+    if systemctl list-unit-files --quiet "${svc}.service" 2>/dev/null | grep -q "^${svc}.service"; then
+        systemctl enable "${svc}" 2>/dev/null || true
+        systemctl start "${svc}" 2>/dev/null || true
+    fi
+done
 
 log_info "Verifying services..."
 
-if systemctl is-active --quiet traefik; then
-    log_success "Traefik is running"
-else
-    log_warn "Traefik is not running"
-fi
-
-if systemctl is-active --quiet cloudflared; then
-    log_success "cloudflared is running"
-else
-    log_warn "cloudflared is not running"
-fi
+for svc in traefik cloudflared wg-easy wstunnel-server; do
+    if systemctl list-unit-files --quiet "${svc}.service" 2>/dev/null | grep -q "^${svc}.service"; then
+        if systemctl is-active --quiet "${svc}"; then
+            log_success "${svc} is running"
+        else
+            log_warn "${svc} is not running"
+        fi
+    fi
+done
 
 log_info "Running security checks..."
 
@@ -61,10 +59,14 @@ else
     log_warn "Firewall is not active"
 fi
 
-if systemctl is-active --quiet fail2ban; then
-    log_success "fail2ban is active"
+if systemctl list-unit-files --quiet fail2ban.service 2>/dev/null | grep -q "^fail2ban.service"; then
+    if systemctl is-active --quiet fail2ban; then
+        log_success "fail2ban is active"
+    else
+        log_warn "fail2ban is not active"
+    fi
 else
-    log_warn "fail2ban is not active"
+    log_info "fail2ban is not installed on this VM"
 fi
 
 log_info "Cleaning up..."
@@ -75,7 +77,7 @@ cat > /usr/local/bin/proxy-status << 'STATUSEOF'
 #!/bin/bash
 echo "=== Service Status ==="
 for svc in traefik cloudflared wg-easy wstunnel-server; do
-    if systemctl list-unit-files | grep -q "^${svc}"; then
+    if systemctl list-unit-files --quiet "${svc}.service" 2>/dev/null | grep -q "^${svc}.service"; then
         status=$(systemctl is-active "$svc" 2>/dev/null)
         printf "%-20s %s\n" "$svc:" "$status"
     fi

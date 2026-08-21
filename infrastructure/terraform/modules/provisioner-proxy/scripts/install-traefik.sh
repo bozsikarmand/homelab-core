@@ -113,6 +113,10 @@ log_info "  Config directory: $TRAEFIK_CONFIG_DIR"
 log_info "  Cloudflare-only mode: $CLOUDFLARE_ONLY"
 [[ -n "$DOMAIN" ]] && log_info "  Domain: $DOMAIN"
 
+# Install fail2ban for brute-force protection on the proxy VM.
+log_info "Installing fail2ban..."
+dnf install -y fail2ban || log_warn "fail2ban installation failed"
+
 # Download Traefik
 ARCH=$(uname -m)
 case "$ARCH" in
