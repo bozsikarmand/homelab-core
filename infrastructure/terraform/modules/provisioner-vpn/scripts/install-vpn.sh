@@ -56,6 +56,12 @@ sed -i '/^net.ipv6.conf.all.forwarding/d' /etc/sysctl.conf
 echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.conf
 echo "net.ipv6.conf.all.forwarding = 1" >> /etc/sysctl.conf
 
+# Open the wstunnel WebSocket port for the Cloudflare Edge VM.
+if command -v firewall-cmd &> /dev/null; then
+  firewall-cmd --permanent --add-port=8080/tcp || true
+  firewall-cmd --reload || true
+fi
+
 # Pull wg-easy image before the service starts so first boot is faster.
 log_info "Pulling wg-easy image..."
 podman pull "${WG_EASY_IMAGE}"
@@ -119,7 +125,7 @@ Restart=always
 RestartSec=5
 Environment="RUST_LOG=info"
 EnvironmentFile=-/etc/wg-easy/wg-easy.env
-ExecStart=/usr/local/bin/wstunnel server --restrict-to 127.0.0.1:51820 --restrict-http-upgrade-path-prefix $(cat /etc/wstunnel/prefix) ws://127.0.0.1:8080
+ExecStart=/usr/local/bin/wstunnel server --restrict-to 127.0.0.1:51820 --restrict-http-upgrade-path-prefix $(cat /etc/wstunnel/prefix) ws://0.0.0.0:8080
 
 [Install]
 WantedBy=multi-user.target
