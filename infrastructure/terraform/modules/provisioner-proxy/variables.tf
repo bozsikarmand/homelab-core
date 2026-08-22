@@ -71,9 +71,16 @@ variable "cloudflare_tunnel_enabled" {
 }
 
 variable "cloudflare_tunnel_token" {
-  description = "Cloudflare Tunnel token"
+  description = "Cloudflare Tunnel token (legacy: prefer rendered token file)"
   type        = string
   sensitive   = true
+  default     = ""
+}
+
+variable "cloudflare_tunnel_token_file" {
+  description = "Path to a rendered OpenBao Agent token file"
+  type        = string
+  default     = "/var/lib/openbao-agent/rendered/cloudflare-token"
 }
 
 # Cloudflare Origin Certificate for Full (strict) SSL

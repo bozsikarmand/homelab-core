@@ -11,6 +11,17 @@ terraform {
 locals {
   vm_ip = replace(var.vm_ip, "/\\/.*/", "")
 
+  templates_hcl = length(var.template_configs) > 0 ? join("\n", [
+    for i, cfg in var.template_configs : <<-HCL
+
+template {
+  source      = "/etc/openbao-agent/templates/template-${i}.tpl"
+  destination = "${cfg.destination}"%{if cfg.command != ""}
+  command     = "${cfg.command}"%{endif}
+}
+HCL
+  ]) : ""
+
   ssh_connection = merge(
     {
       type        = "ssh"
@@ -107,13 +118,14 @@ OPENBAO_ADDR=$(printf '%s' '${base64encode(var.openbao_addr)}' | base64 -d)
 ROLE_ID_B64='${base64encode(var.role_id)}'
 SECRET_ID_B64='${base64encode(var.secret_id)}'
 SKIP_TLS_VERIFY=$(printf '%s' '${base64encode(var.skip_tls_verify ? "true" : "false")}' | base64 -d)
+SERVICE_ID='${base64encode(var.service_id)}'
 EOF
     destination = "/tmp/openbao-agent-configure.env"
   }
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/openbao-agent-configure.env; set +a; sudo /tmp/openbao-agent-scripts/configure-agent.sh; shred -u /tmp/openbao-agent-configure.env 2>/dev/null || rm -f /tmp/openbao-agent-configure.env",
+      "set -a; . /tmp/openbao-agent-configure.env; set +a; export SERVICE_ID=$(printf '%s' \"$SERVICE_ID\" | base64 -d); sudo -E /tmp/openbao-agent-scripts/configure-agent.sh; shred -u /tmp/openbao-agent-configure.env 2>/dev/null || rm -f /tmp/openbao-agent-configure.env",
     ]
   }
 }
@@ -134,28 +146,33 @@ resource "null_resource" "templates_and_start" {
     bastion_private_key = lookup(local.ssh_connection, "bastion_private_key", null)
   }
 
-  # Upload template files from the caller's template directory
-  provisioner "file" {
-    source      = "${path.module}/templates/"
-    destination = "/tmp/openbao-agent-templates/"
-  }
-
-  # Move templates to agent config and append template stanzas to agent.hcl
+  # Upload generated template files and register them in agent.hcl
   provisioner "remote-exec" {
-    inline = [
-      "sudo mkdir -p /etc/openbao-agent/templates /var/lib/openbao-agent/rendered",
-      "sudo cp /tmp/openbao-agent-templates/*.tpl /etc/openbao-agent/templates/ 2>/dev/null || true",
-      "sudo chown -R openbao-agent:openbao-agent /etc/openbao-agent/templates",
-      # Append template stanzas from a generated config
-      "sudo bash -c 'cat /tmp/openbao-agent-templates/templates.hcl >> /etc/openbao-agent/agent.hcl' 2>/dev/null || true",
-      # Start the agent
-      "sudo systemctl daemon-reload",
-      "sudo systemctl enable --now openbao-agent",
-      # Wait for initial template rendering
-      "sleep 3",
-      "sudo systemctl is-active openbao-agent && echo 'OpenBao Agent is running' || echo 'WARN: Agent may need time to connect'",
-      # Cleanup
-      "rm -rf /tmp/openbao-agent-scripts /tmp/openbao-agent-templates",
-    ]
+    inline = concat(
+      [
+        "sudo mkdir -p /etc/openbao-agent/templates /var/lib/openbao-agent/rendered",
+      ],
+      [
+        for i, cfg in var.template_configs : <<-EOF
+sudo tee /etc/openbao-agent/templates/template-${i}.tpl > /dev/null <<'TPL'
+${cfg.source}
+TPL
+EOF
+      ],
+      [
+        "sudo tee -a /etc/openbao-agent/agent.hcl > /dev/null <<'HCL'\n${local.templates_hcl}\nHCL",
+        "sudo chown -R openbao-agent:openbao-agent /etc/openbao-agent/templates",
+        # Start the agent
+        "sudo systemctl daemon-reload",
+        "sudo systemctl enable --now openbao-agent",
+        # Wait for initial template rendering
+        "sleep 3",
+        "sudo systemctl is-active openbao-agent && echo 'OpenBao Agent is running' || echo 'WARN: Agent may need time to connect'",
+        # Cleanup
+        "rm -rf /tmp/openbao-agent-scripts /tmp/openbao-agent-templates",
+      ]
+    )
   }
 }
+
+
