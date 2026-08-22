@@ -5,15 +5,16 @@ set -euo pipefail
 DOMAIN="${DOMAIN:-}"
 REGISTRY_DOMAIN="${REGISTRY_DOMAIN:-}"
 ADMIN_PASSWORD_B64="${ADMIN_PASSWORD_B64:-}"
+ADMIN_PASSWORD_FILE="${ADMIN_PASSWORD_FILE:-/var/lib/openbao-agent/rendered/admin-password}"
 ADMIN_EMAIL="${ADMIN_EMAIL:-admin@example.com}"
 VERSION="${VERSION:-latest}"
 SSH_PORT="${SSH_PORT:-2222}"
 WEB_PORT="${WEB_PORT:-8080}"
 REGISTRY_PORT="${REGISTRY_PORT:-5050}"
-ENABLE_KEYCLOAK="${ENABLE_KEYCLOAK:-false}"
 KEYCLOAK_ISSUER_URL="${KEYCLOAK_ISSUER_URL:-}"
 KEYCLOAK_CLIENT_ID="${KEYCLOAK_CLIENT_ID:-gitlab-ce}"
 KEYCLOAK_CLIENT_SECRET_B64="${KEYCLOAK_CLIENT_SECRET_B64:-}"
+KEYCLOAK_CLIENT_SECRET_FILE="${KEYCLOAK_CLIENT_SECRET_FILE:-/var/lib/openbao-agent/rendered/keycloak-client-secret}"
 ENABLE_SMTP="${ENABLE_SMTP:-false}"
 SMTP_HOST="${SMTP_HOST:-}"
 SMTP_PORT="${SMTP_PORT:-587}"
@@ -140,12 +141,19 @@ read_secret() {
   echo ""
 }
 
-ADMIN_PASSWORD=$(decode_b64 "$ADMIN_PASSWORD_B64" "admin password")
-KEYCLOAK_CLIENT_SECRET=$(decode_b64 "$KEYCLOAK_CLIENT_SECRET_B64" "Keycloak client secret")
+ADMIN_PASSWORD=$(read_secret "$ADMIN_PASSWORD_B64" "$ADMIN_PASSWORD_FILE" "admin password")
+KEYCLOAK_CLIENT_SECRET=$(read_secret "$KEYCLOAK_CLIENT_SECRET_B64" "$KEYCLOAK_CLIENT_SECRET_FILE" "Keycloak client secret" true)
 SMTP_PASSWORD=$(read_secret "$SMTP_PASSWORD_B64" "/var/lib/openbao-agent/rendered/smtp-password" "SMTP password" true)
 RESTIC_PASSWORD=$(read_secret "$RESTIC_PASSWORD_B64" "/var/lib/openbao-agent/rendered/restic-password" "Restic password" true)
 RESTIC_AWS_ACCESS_KEY_ID=$(decode_b64 "$RESTIC_AWS_ACCESS_KEY_ID_B64" "Restic AWS access key ID")
 RESTIC_AWS_SECRET_ACCESS_KEY=$(read_secret "$RESTIC_AWS_SECRET_ACCESS_KEY_B64" "/var/lib/openbao-agent/rendered/restic-aws-secret-access-key" "Restic AWS secret access key" true)
+
+# Enable Keycloak OIDC only if we have both issuer URL and a client secret
+if [[ -n "$KEYCLOAK_ISSUER_URL" && -n "$KEYCLOAK_CLIENT_SECRET" ]]; then
+  ENABLE_KEYCLOAK=true
+else
+  ENABLE_KEYCLOAK=false
+fi
 
 validate_domain "$DOMAIN" "Domain"
 validate_domain "$REGISTRY_DOMAIN" "Registry domain"

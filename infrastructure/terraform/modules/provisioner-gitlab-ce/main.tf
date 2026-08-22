@@ -97,15 +97,16 @@ resource "null_resource" "install_gitlab_ce" {
 DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
 REGISTRY_DOMAIN=$(printf '%s' '${base64encode(var.registry_domain)}' | base64 -d)
 ADMIN_PASSWORD_B64='${base64encode(var.admin_password)}'
+ADMIN_PASSWORD_FILE=$(printf '%s' '${base64encode(var.admin_password_file)}' | base64 -d)
 ADMIN_EMAIL=$(printf '%s' '${base64encode(var.admin_email)}' | base64 -d)
 VERSION=$(printf '%s' '${base64encode(var.gitlab_version)}' | base64 -d)
 SSH_PORT=$(printf '%s' '${base64encode(var.ssh_shell_port)}' | base64 -d)
 WEB_PORT=$(printf '%s' '${base64encode(var.web_host_port)}' | base64 -d)
 REGISTRY_PORT=$(printf '%s' '${base64encode(var.registry_host_port)}' | base64 -d)
-ENABLE_KEYCLOAK=$(printf '%s' '${base64encode(var.enable_keycloak_oidc && var.keycloak_client_secret != "" ? "true" : "false")}' | base64 -d)
 KEYCLOAK_ISSUER_URL=$(printf '%s' '${base64encode(var.keycloak_issuer_url)}' | base64 -d)
 KEYCLOAK_CLIENT_ID=$(printf '%s' '${base64encode(var.keycloak_client_id)}' | base64 -d)
 KEYCLOAK_CLIENT_SECRET_B64='${base64encode(var.keycloak_client_secret)}'
+KEYCLOAK_CLIENT_SECRET_FILE=$(printf '%s' '${base64encode(var.keycloak_client_secret_file)}' | base64 -d)
 ENABLE_SMTP=$(printf '%s' '${base64encode(var.smtp_host != "" ? "true" : "false")}' | base64 -d)
 SMTP_HOST=$(printf '%s' '${base64encode(var.smtp_host)}' | base64 -d)
 SMTP_PORT=$(printf '%s' '${base64encode(var.smtp_port)}' | base64 -d)

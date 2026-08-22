@@ -49,9 +49,16 @@ variable "registry_domain" {
 }
 
 variable "admin_password" {
-  description = "Initial GitLab root password"
+  description = "Initial GitLab root password (legacy: prefer rendered file)"
   type        = string
   sensitive   = true
+  default     = ""
+}
+
+variable "admin_password_file" {
+  description = "Path to rendered OpenBao Agent admin password file"
+  type        = string
+  default     = "/var/lib/openbao-agent/rendered/admin-password"
 }
 
 variable "admin_email" {
@@ -100,16 +107,16 @@ variable "keycloak_client_id" {
 }
 
 variable "keycloak_client_secret" {
-  description = "Keycloak OIDC client secret"
+  description = "Keycloak OIDC client secret (legacy: prefer rendered file)"
   type        = string
   sensitive   = true
   default     = ""
 }
 
-variable "enable_keycloak_oidc" {
-  description = "Enable Keycloak OIDC SSO"
-  type        = bool
-  default     = true
+variable "keycloak_client_secret_file" {
+  description = "Path to rendered OpenBao Agent Keycloak client secret file"
+  type        = string
+  default     = "/var/lib/openbao-agent/rendered/keycloak-client-secret"
 }
 
 variable "smtp_host" {
