@@ -11,6 +11,7 @@ OPENBAO_ADDR="${OPENBAO_ADDR:-}"
 ROLE_ID_B64="${ROLE_ID_B64:-}"
 SECRET_ID_B64="${SECRET_ID_B64:-}"
 SKIP_TLS_VERIFY="${SKIP_TLS_VERIFY:-false}"
+SERVICE_ID="${SERVICE_ID:-}"
 
 # Strict input validators
 validate_non_empty() {
@@ -123,6 +124,7 @@ Wants=network-online.target
 [Service]
 User=openbao-agent
 Group=openbao-agent
+Environment="SERVICE_ID=${SERVICE_ID}"
 ExecStart=/usr/local/bin/bao agent -config=${AGENT_DIR}/agent.hcl
 ExecReload=/bin/kill -HUP \$MAINPID
 KillSignal=SIGTERM

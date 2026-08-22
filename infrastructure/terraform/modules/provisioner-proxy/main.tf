@@ -151,13 +151,13 @@ resource "null_resource" "install_cloudflared" {
   }
 
   provisioner "file" {
-    content     = var.cloudflare_tunnel_token
+    content     = var.cloudflare_tunnel_token != "" ? var.cloudflare_tunnel_token : "# rendered token file is used instead"
     destination = "/tmp/cf_tunnel_token.txt"
   }
 
   provisioner "file" {
     content     = <<-EOF
-# install-cloudflared.sh reads its token from --token-file (legacy arg parsing)
+CLOUDFLARE_TUNNEL_TOKEN_FILE=$(printf '%s' '${base64encode(var.cloudflare_tunnel_token_file)}' | base64 -d)
 EOF
     destination = "/tmp/cloudflared.env"
   }
@@ -165,7 +165,7 @@ EOF
   provisioner "remote-exec" {
     inline = [
       "chmod 600 /tmp/cf_tunnel_token.txt",
-      "set -a; . /tmp/cloudflared.env; set +a; sudo -E /opt/install/scripts/install-cloudflared.sh --token-file /tmp/cf_tunnel_token.txt; shred -u /tmp/cloudflared.env 2>/dev/null || rm -f /tmp/cloudflared.env",
+      "set -a; . /tmp/cloudflared.env; set +a; if [[ -s \"$CLOUDFLARE_TUNNEL_TOKEN_FILE\" ]]; then sudo -E /opt/install/scripts/install-cloudflared.sh --token-file \"$CLOUDFLARE_TUNNEL_TOKEN_FILE\"; elif [[ -s /tmp/cf_tunnel_token.txt ]]; then sudo -E /opt/install/scripts/install-cloudflared.sh --token-file /tmp/cf_tunnel_token.txt; else echo 'ERROR: No Cloudflare Tunnel token available (neither rendered file nor legacy tfvar)'; exit 1; fi; shred -u /tmp/cf_tunnel_token.txt 2>/dev/null || rm -f /tmp/cf_tunnel_token.txt; shred -u /tmp/cloudflared.env 2>/dev/null || rm -f /tmp/cloudflared.env",
     ]
   }
 }

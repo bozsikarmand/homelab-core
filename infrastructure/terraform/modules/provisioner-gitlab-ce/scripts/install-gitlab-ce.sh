@@ -113,12 +113,39 @@ decode_b64() {
   }
 }
 
+# Read a secret from an OpenBao Agent rendered file, falling back to a base64 env var.
+# If neither is available and the secret is optional, returns empty string.
+read_secret() {
+  local b64_val="$1"
+  local file_path="$2"
+  local desc="$3"
+  local optional="${4:-false}"
+
+  local decoded
+  decoded=$(decode_b64 "$b64_val" "$desc")
+  if [[ -n "$decoded" ]]; then
+    printf '%s' "$decoded"
+    return 0
+  fi
+
+  if [[ -s "$file_path" ]]; then
+    cat "$file_path"
+    return 0
+  fi
+
+  if [[ "$optional" != "true" ]]; then
+    echo "ERROR: $desc is required (neither env var nor rendered file $file_path)" >&2
+    exit 1
+  fi
+  echo ""
+}
+
 ADMIN_PASSWORD=$(decode_b64 "$ADMIN_PASSWORD_B64" "admin password")
 KEYCLOAK_CLIENT_SECRET=$(decode_b64 "$KEYCLOAK_CLIENT_SECRET_B64" "Keycloak client secret")
-SMTP_PASSWORD=$(decode_b64 "$SMTP_PASSWORD_B64" "SMTP password")
-RESTIC_PASSWORD=$(decode_b64 "$RESTIC_PASSWORD_B64" "Restic password")
+SMTP_PASSWORD=$(read_secret "$SMTP_PASSWORD_B64" "/var/lib/openbao-agent/rendered/smtp-password" "SMTP password" true)
+RESTIC_PASSWORD=$(read_secret "$RESTIC_PASSWORD_B64" "/var/lib/openbao-agent/rendered/restic-password" "Restic password" true)
 RESTIC_AWS_ACCESS_KEY_ID=$(decode_b64 "$RESTIC_AWS_ACCESS_KEY_ID_B64" "Restic AWS access key ID")
-RESTIC_AWS_SECRET_ACCESS_KEY=$(decode_b64 "$RESTIC_AWS_SECRET_ACCESS_KEY_B64" "Restic AWS secret access key")
+RESTIC_AWS_SECRET_ACCESS_KEY=$(read_secret "$RESTIC_AWS_SECRET_ACCESS_KEY_B64" "/var/lib/openbao-agent/rendered/restic-aws-secret-access-key" "Restic AWS secret access key" true)
 
 validate_domain "$DOMAIN" "Domain"
 validate_domain "$REGISTRY_DOMAIN" "Registry domain"
