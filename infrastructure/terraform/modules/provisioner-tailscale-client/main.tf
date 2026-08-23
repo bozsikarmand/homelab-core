@@ -89,7 +89,7 @@ resource "null_resource" "install_tailscale" {
   provisioner "file" {
     content     = <<-EOF
 HEADSCALE_URL=$(printf '%s' '${base64encode(var.headscale_url)}' | base64 -d)
-AUTH_KEY_B64='${base64encode(var.auth_key)}'
+AUTH_KEY_B64='${base64encode(nonsensitive(var.auth_key))}'
 OPERATOR=$(printf '%s' '${base64encode(var.operator)}' | base64 -d)
 TAGS=$(printf '%s' '${base64encode(local.tags_arg)}' | base64 -d)
 ACCEPT_ROUTES=$(printf '%s' '${base64encode(var.accept_routes ? "true" : "false")}' | base64 -d)
