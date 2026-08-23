@@ -69,12 +69,12 @@ EOT
 
       # Firewall
       "systemctl enable --now firewalld",
-      "firewall-cmd --permanent --add-port=5432/tcp",   # PostgreSQL
-      "firewall-cmd --permanent --add-port=5433/tcp",   # HAProxy read/write
-      "firewall-cmd --permanent --add-port=5434/tcp",   # HAProxy read-only
-      "firewall-cmd --permanent --add-port=2379/tcp",   # etcd client
-      "firewall-cmd --permanent --add-port=2380/tcp",   # etcd peer
-      "firewall-cmd --permanent --add-port=7000/tcp",   # Patroni REST API
+      "firewall-cmd --permanent --add-port=5432/tcp", # PostgreSQL
+      "firewall-cmd --permanent --add-port=5433/tcp", # HAProxy read/write
+      "firewall-cmd --permanent --add-port=5434/tcp", # HAProxy read-only
+      "firewall-cmd --permanent --add-port=2379/tcp", # etcd client
+      "firewall-cmd --permanent --add-port=2380/tcp", # etcd peer
+      "firewall-cmd --permanent --add-port=7000/tcp", # Patroni REST API
       "firewall-cmd --reload",
 
       # Install Patroni via pip (OL9 package is often outdated)

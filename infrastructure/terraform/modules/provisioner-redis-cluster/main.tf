@@ -68,7 +68,6 @@ SELF_IP=${base64encode(var.ssh_host)}
 MASTER_PORT=${base64encode(var.master_port)}
 REPLICA_PORT=${base64encode(var.replica_port)}
 BUS_OFFSET=${base64encode(var.cluster_bus_port_offset)}
-REDIS_PASSWORD_B64='${base64encode(nonsensitive(var.redis_password))}'
 CLUSTER_NODES=${base64encode(jsonencode(var.cluster_nodes))}
 IS_BOOTSTRAP=${base64encode(local.is_bootstrap_node ? "1" : "0")}
 EOF
@@ -79,5 +78,8 @@ EOF
     inline = [
       "set -a; . /tmp/redis-cluster.env; set +a; sudo /opt/install/scripts/install-redis-cluster.sh; rc=$?; rm -f /tmp/redis-cluster.env; exit $rc",
     ]
+    environment = {
+      REDIS_PASSWORD_B64 = base64encode(var.redis_password)
+    }
   }
 }

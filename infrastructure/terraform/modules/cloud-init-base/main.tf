@@ -45,7 +45,7 @@ locals {
     package_update  = true
     package_upgrade = true
     packages        = local.all_packages
-    runcmd          = concat(
+    runcmd = concat(
       var.runcmd,
       [
         "mkdir -p /etc/containers/registries.conf.d",
@@ -53,7 +53,7 @@ locals {
         "touch /var/lib/cloud/instance/boot-finished",
       ]
     )
-    final_message   = "${var.hostname} ready for provisioning after $UPTIME seconds"
+    final_message = "${var.hostname} ready for provisioning after $UPTIME seconds"
   }
 
   user_config = merge(

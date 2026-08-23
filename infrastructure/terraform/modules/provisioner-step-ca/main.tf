@@ -61,8 +61,6 @@ resource "null_resource" "install_step_ca" {
 
   provisioner "file" {
     content     = <<-EOF
-CA_PASSWORD_B64='${base64encode(nonsensitive(var.ca_password))}'
-PROVISIONER_PASSWORD_B64='${base64encode(nonsensitive(var.provisioner_password))}'
 DOMAIN=${base64encode(var.domain)}
 EOF
     destination = "/tmp/step-ca.env"
@@ -72,5 +70,9 @@ EOF
     inline = [
       "set -a; . /tmp/step-ca.env; set +a; sudo /opt/install/scripts/install-step-ca.sh; rc=$?; rm -f /tmp/step-ca.env; exit $rc",
     ]
+    environment = {
+      CA_PASSWORD_B64          = base64encode(var.ca_password)
+      PROVISIONER_PASSWORD_B64 = base64encode(var.provisioner_password)
+    }
   }
 }
