@@ -57,6 +57,30 @@ variable "db_password" {
   default     = ""
 }
 
+variable "db_host" {
+  description = "External PostgreSQL host (leave empty to run a local postgres container)"
+  type        = string
+  default     = ""
+}
+
+variable "db_port" {
+  description = "External PostgreSQL port"
+  type        = number
+  default     = 5432
+}
+
+variable "db_name" {
+  description = "External PostgreSQL database name"
+  type        = string
+  default     = "keycloak"
+}
+
+variable "db_username" {
+  description = "External PostgreSQL username"
+  type        = string
+  default     = "keycloak"
+}
+
 variable "realm_name" {
   description = "Name of the realm to create"
   type        = string

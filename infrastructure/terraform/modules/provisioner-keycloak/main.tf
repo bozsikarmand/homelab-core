@@ -111,6 +111,10 @@ DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
 ADMIN_USER=$(printf '%s' '${base64encode(var.admin_user)}' | base64 -d)
 ADMIN_PASSWORD_B64='${base64encode(local.admin_password)}'
 DB_PASSWORD_B64='${base64encode(local.db_password)}'
+DB_HOST=$(printf '%s' '${base64encode(var.db_host)}' | base64 -d)
+DB_PORT=$(printf '%s' '${base64encode(var.db_port)}' | base64 -d)
+DB_NAME=$(printf '%s' '${base64encode(var.db_name)}' | base64 -d)
+DB_USERNAME=$(printf '%s' '${base64encode(var.db_username)}' | base64 -d)
 VERSION=$(printf '%s' '${base64encode(var.keycloak_version)}' | base64 -d)
 EOF
     destination = "/tmp/keycloak.env"
@@ -139,14 +143,18 @@ resource "null_resource" "start_keycloak" {
 
   provisioner "remote-exec" {
     inline = [
-      "cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d postgres",
-      "echo 'Waiting for Postgres to become healthy...'",
-      "for i in $(seq 1 60); do",
-      "  status=$(/usr/bin/podman inspect -f '{{.State.Health.Status}}' keycloak-postgres 2>/dev/null || echo starting)",
-      "  if [[ \"$status\" == 'healthy' ]]; then echo 'Postgres is healthy'; break; fi",
-      "  sleep 2",
-      "  if [[ $i -eq 60 ]]; then echo 'ERROR: Postgres did not become healthy' >&2; /usr/bin/podman logs keycloak-postgres --tail 50 >&2; exit 1; fi",
-      "done",
+      "if grep -q '^POSTGRES_HOST=' /opt/keycloak/.env && grep -v '^POSTGRES_HOST=$' /opt/keycloak/.env >/dev/null; then",
+      "  echo 'Using external PostgreSQL; skipping local postgres startup'",
+      "else",
+      "  cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d postgres",
+      "  echo 'Waiting for Postgres to become healthy...'",
+      "  for i in $(seq 1 60); do",
+      "    status=$(/usr/bin/podman inspect -f '{{.State.Health.Status}}' keycloak-postgres 2>/dev/null || echo starting)",
+      "    if [[ \"$status\" == 'healthy' ]]; then echo 'Postgres is healthy'; break; fi",
+      "    sleep 2",
+      "    if [[ $i -eq 60 ]]; then echo 'ERROR: Postgres did not become healthy' >&2; /usr/bin/podman logs keycloak-postgres --tail 50 >&2; exit 1; fi",
+      "  done",
+      "fi",
       "cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d keycloak",
       "echo 'Waiting for Keycloak to start...'",
       "sleep 30",

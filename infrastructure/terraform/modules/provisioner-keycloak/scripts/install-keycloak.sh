@@ -6,6 +6,10 @@ DOMAIN="${DOMAIN:-}"
 ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASSWORD_B64="${ADMIN_PASSWORD_B64:-}"
 DB_PASSWORD_B64="${DB_PASSWORD_B64:-}"
+DB_HOST="${DB_HOST:-}"
+DB_PORT="${DB_PORT:-5432}"
+DB_NAME="${DB_NAME:-keycloak}"
+DB_USERNAME="${DB_USERNAME:-keycloak}"
 VERSION="${VERSION:-26.0}"
 
 # Strict input validators
@@ -77,6 +81,12 @@ chown -R deploy:deploy /opt/keycloak
 # Set SELinux context so rootless Podman can relabel with :Z
 chcon -R -t container_file_t /opt/keycloak/data || true
 
+# Use external PostgreSQL if DB_HOST is provided; otherwise local container
+USE_EXTERNAL_DB=false
+if [[ -n "$DB_HOST" ]]; then
+  USE_EXTERNAL_DB=true
+fi
+
 # Create .env file
 cat > /opt/keycloak/.env << EOF
 KEYCLOAK_VERSION=${VERSION}
@@ -86,15 +96,48 @@ KC_HOSTNAME=${DOMAIN}
 KC_PROXY_HEADERS=xforwarded
 KC_HTTP_ENABLED=true
 KC_HEALTH_ENABLED=true
-POSTGRES_USER=keycloak
+POSTGRES_USER=${DB_USERNAME}
 POSTGRES_PASSWORD=${DB_PASSWORD}
-POSTGRES_DB=keycloak
+POSTGRES_DB=${DB_NAME}
+POSTGRES_HOST=${DB_HOST}
+POSTGRES_PORT=${DB_PORT}
 EOF
 chown deploy:deploy /opt/keycloak/.env || true
 chmod 600 /opt/keycloak/.env || true
 
-# Create podman-compose.yml
-cat > /opt/keycloak/podman-compose.yml << 'EOF'
+# Build podman-compose.yml
+if [[ "$USE_EXTERNAL_DB" == "true" ]]; then
+  cat > /opt/keycloak/podman-compose.yml << 'EOF'
+version: "3.8"
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION}
+    container_name: keycloak
+    command: start
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}
+      KC_DB_USERNAME: ${POSTGRES_USER}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KC_HOSTNAME: ${KC_HOSTNAME}
+      KC_PROXY_HEADERS: ${KC_PROXY_HEADERS}
+      KC_HTTP_ENABLED: ${KC_HTTP_ENABLED}
+      KC_HEALTH_ENABLED: ${KC_HEALTH_ENABLED}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+    ports:
+      - "8080:8080"
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000"]
+      interval: 30s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+EOF
+else
+  cat > /opt/keycloak/podman-compose.yml << 'EOF'
 version: "3.8"
 
 services:
@@ -131,7 +174,7 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
     ports:
       - "8080:8080"
-      - "9000:9000"  # Management interface (health + metrics)
+      - "9000:9000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -142,6 +185,7 @@ services:
       retries: 10
     restart: unless-stopped
 EOF
+fi
 
 echo "Keycloak installation complete."
 echo "Start with: cd /opt/keycloak && podman-compose --env-file .env up -d"
