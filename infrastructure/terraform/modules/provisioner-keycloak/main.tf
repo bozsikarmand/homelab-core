@@ -109,6 +109,8 @@ resource "null_resource" "deploy_keycloak" {
     content     = <<-EOF
 DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
 ADMIN_USER=$(printf '%s' '${base64encode(var.admin_user)}' | base64 -d)
+ADMIN_PASSWORD_B64='${base64encode(nonsensitive(local.admin_password))}'
+DB_PASSWORD_B64='${base64encode(nonsensitive(local.db_password))}'
 DB_HOST=$(printf '%s' '${base64encode(var.db_host)}' | base64 -d)
 DB_PORT=$(printf '%s' '${base64encode(var.db_port)}' | base64 -d)
 DB_NAME=$(printf '%s' '${base64encode(var.db_name)}' | base64 -d)
@@ -122,10 +124,6 @@ EOF
     inline = [
       "set -a; . /tmp/keycloak.env; set +a; sudo -E /tmp/keycloak-scripts/install-keycloak.sh; shred -u /tmp/keycloak.env 2>/dev/null || rm -f /tmp/keycloak.env",
     ]
-    environment = {
-      ADMIN_PASSWORD_B64 = base64encode(local.admin_password)
-      DB_PASSWORD_B64    = base64encode(local.db_password)
-    }
   }
 }
 
@@ -187,6 +185,7 @@ REALM=$(printf '%s' '${base64encode(var.realm_name)}' | base64 -d)
 CLIENT_ID=$(printf '%s' '${base64encode(var.client_id)}' | base64 -d)
 REDIRECT_URIS=$(printf '%s' '${base64encode(join(",", var.client_redirect_uris))}' | base64 -d)
 ADMIN_USER=$(printf '%s' '${base64encode(var.admin_user)}' | base64 -d)
+ADMIN_PASSWORD_B64='${base64encode(nonsensitive(local.admin_password))}'
 ORCHESTRATOR_URL=$(printf '%s' '${base64encode(var.orchestrator_url)}' | base64 -d)
 EOF
     destination = "/tmp/keycloak-configure.env"
@@ -196,8 +195,5 @@ EOF
     inline = [
       "set -a; . /tmp/keycloak-configure.env; set +a; /tmp/keycloak-scripts/configure-keycloak.sh; shred -u /tmp/keycloak-configure.env 2>/dev/null || rm -f /tmp/keycloak-configure.env",
     ]
-    environment = {
-      ADMIN_PASSWORD_B64 = base64encode(local.admin_password)
-    }
   }
 }

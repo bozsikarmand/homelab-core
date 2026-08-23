@@ -117,6 +117,7 @@ resource "null_resource" "install_prometheus" {
     content     = <<-EOF
 PROMETHEUS_RETENTION=$(printf '%s' '${base64encode(var.prometheus_retention)}' | base64 -d)
 GRAFANA_ADMIN_USER=$(printf '%s' '${base64encode(var.grafana_admin_user)}' | base64 -d)
+GRAFANA_ADMIN_PASSWORD_B64='${base64encode(nonsensitive(var.grafana_admin_password))}'
 ORCHESTRATOR_HOST=$(printf '%s' '${base64encode(var.orchestrator_host)}' | base64 -d)
 DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
 DASHBOARD_FILE=$(printf '%s' '${base64encode(var.dashboard_json_path != "" ? "/tmp/homelab-dashboard.json" : "")}' | base64 -d)
@@ -128,8 +129,5 @@ EOF
     inline = [
       "set -a; . /tmp/prometheus.env; set +a; /tmp/install-prometheus.sh; shred -u /tmp/prometheus.env 2>/dev/null || rm -f /tmp/prometheus.env",
     ]
-    environment = {
-      GRAFANA_ADMIN_PASSWORD_B64 = base64encode(var.grafana_admin_password)
-    }
   }
 }

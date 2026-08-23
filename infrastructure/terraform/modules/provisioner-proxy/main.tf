@@ -223,6 +223,7 @@ resource "null_resource" "install_wstunnel_wireguard" {
 DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
 WG_HOST=$(printf '%s' '${base64encode(var.wstunnel_domain != "" ? var.wstunnel_domain : "vpn.${var.domain}")}' | base64 -d)
 WSTUNNEL_PREFIX=$(printf '%s' '${base64encode(var.wstunnel_prefix)}' | base64 -d)
+WG_EASY_UI_PASSWORD=$(printf '%s' '${base64encode(nonsensitive(var.wg_easy_ui_password))}' | base64 -d)
 EOF
     destination = "/tmp/wstunnel-wireguard.env"
   }
@@ -232,9 +233,6 @@ EOF
       "chmod 600 /tmp/wstunnel-wireguard.env",
       "set -a; . /tmp/wstunnel-wireguard.env; set +a; sudo -E /opt/install/scripts/install-wstunnel-wireguard.sh; shred -u /tmp/wstunnel-wireguard.env 2>/dev/null || rm -f /tmp/wstunnel-wireguard.env",
     ]
-    environment = {
-      WG_EASY_UI_PASSWORD = base64encode(var.wg_easy_ui_password)
-    }
   }
 }
 

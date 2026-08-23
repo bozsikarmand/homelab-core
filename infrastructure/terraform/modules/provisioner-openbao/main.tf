@@ -12,8 +12,9 @@ terraform {
 }
 
 locals {
-  cluster_addr     = var.cluster_addr != "" ? var.cluster_addr : replace(var.api_addr, ":8200", ":8201")
-  bastion_key_path = coalesce(var.bastion_private_key_path, var.ssh_private_key_path)
+  cluster_addr       = var.cluster_addr != "" ? var.cluster_addr : replace(var.api_addr, ":8200", ":8201")
+  admin_password_b64 = var.admin_password != "" ? base64encode(nonsensitive(var.admin_password)) : ""
+  bastion_key_path   = coalesce(var.bastion_private_key_path, var.ssh_private_key_path)
 }
 
 # Wait for cloud-init to complete
@@ -127,6 +128,7 @@ ENABLE_AUDIT_LOG=$(printf '%s' '${base64encode(var.enable_audit_log ? "true" : "
 SHAMIR_SHARES=$(printf '%s' '${base64encode(tostring(var.shamir_shares))}' | base64 -d)
 SHAMIR_THRESHOLD=$(printf '%s' '${base64encode(tostring(var.shamir_threshold))}' | base64 -d)
 OPENBAO_VERSION=$(printf '%s' '${base64encode(var.openbao_version)}' | base64 -d)
+ADMIN_PASSWORD_B64='${local.admin_password_b64}'
 ALLOWED_IPS=$(printf '%s' '${base64encode(var.allowed_ips)}' | base64 -d)
 EOF
     destination = "/tmp/openbao-configure.env"
@@ -136,8 +138,5 @@ EOF
     inline = [
       "set -a; . /tmp/openbao-configure.env; set +a; /tmp/openbao-scripts/configure-openbao.sh; shred -u /tmp/openbao-configure.env 2>/dev/null || rm -f /tmp/openbao-configure.env",
     ]
-    environment = {
-      ADMIN_PASSWORD_B64 = var.admin_password != "" ? base64encode(var.admin_password) : ""
-    }
   }
 }
