@@ -1,0 +1,94 @@
+#!/bin/bash
+set -euo pipefail
+
+LISTEN_PORT="${LISTEN_PORT:-$(printf '%s' 'NTE4MjA=' | base64 -d)}"
+VPN_SUBNET="${VPN_SUBNET:-$(printf '%s' 'MTAuMjAwLjIwMC4wLzI0' | base64 -d)}"
+SERVER_IP="${SERVER_IP:-$(printf '%s' 'MTAuMjAwLjIwMC4x' | base64 -d)}"
+PUBLIC_ENDPOINT="${PUBLIC_ENDPOINT:-}"
+PEERS_B64="${PEERS_B64:-}"
+
+if [[ -z "$PUBLIC_ENDPOINT" || -z "$PEERS_B64" ]]; then
+  echo "ERROR: PUBLIC_ENDPOINT and PEERS are required" >&2
+  exit 1
+fi
+
+PEERS=$(printf '%s' "$PEERS_B64" | base64 -d 2>/dev/null) || {
+  echo "ERROR: Failed to decode PEERS" >&2
+  exit 1
+}
+
+SERVER_PRIVATE_KEY=$(wg genkey)
+SERVER_PUBLIC_KEY=$(echo "$SERVER_PRIVATE_KEY" | wg pubkey)
+
+mkdir -p /etc/wireguard
+chmod 700 /etc/wireguard
+
+# Build server config
+cat > /etc/wireguard/wg0.conf <<EOF
+[Interface]
+PrivateKey = ${SERVER_PRIVATE_KEY}
+Address = ${SERVER_IP}/${VPN_SUBNET#*/}
+ListenPort = ${LISTEN_PORT}
+PostUp = iptables -A FORWARD -i wg0 -j ACCEPT; iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE; ip6tables -A FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -A POSTROUTING -o eth0 -j MASQUERADE
+PostDown = iptables -D FORWARD -i wg0 -j ACCEPT; iptables -t nat -D POSTROUTING -o eth0 -j MASQUERADE; ip6tables -D FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -D POSTROUTING -o eth0 -j MASQUERADE
+EOF
+
+# Generate peer configs
+PEER_INDEX=2
+mkdir -p /opt/wireguard/peers
+chmod 700 /opt/wireguard/peers
+
+for peer in $(echo "$PEERS" | jq -c '.[]'); do
+  name=$(echo "$peer" | jq -r '.name')
+  allowed_ips=$(echo "$peer" | jq -r '.allowed_ips')
+  peer_ip="${VPN_SUBNET%.*}.${PEER_INDEX}"
+  peer_private=$(wg genkey)
+  peer_public=$(echo "$peer_private" | wg pubkey)
+  peer_preshared=$(wg genpsk)
+
+  cat >> /etc/wireguard/wg0.conf <<EOF
+
+[Peer]
+# ${name}
+PublicKey = ${peer_public}
+PresharedKey = ${peer_preshared}
+AllowedIPs = ${peer_ip}/32, ${allowed_ips}
+EOF
+
+  cat > "/opt/wireguard/peers/${name}.conf" <<EOF
+[Interface]
+PrivateKey = ${peer_private}
+Address = ${peer_ip}/${VPN_SUBNET#*/}
+DNS = ${SERVER_IP}
+
+[Peer]
+PublicKey = ${SERVER_PUBLIC_KEY}
+PresharedKey = ${peer_preshared}
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = ${PUBLIC_ENDPOINT}:${LISTEN_PORT}
+PersistentKeepalive = 25
+EOF
+  chmod 600 "/opt/wireguard/peers/${name}.conf"
+
+  PEER_INDEX=$((PEER_INDEX + 1))
+done
+
+chmod 600 /etc/wireguard/wg0.conf
+
+systemctl enable --now wg-quick@wg0
+
+# Wait for interface
+for i in {1..30}; do
+  if ip link show wg0 >/dev/null 2>&1; then
+    echo "WireGuard interface wg0 is up"
+    break
+  fi
+  sleep 1
+  if [[ "$i" -eq 30 ]]; then
+    echo "ERROR: WireGuard interface did not come up" >&2
+    exit 1
+  fi
+done
+
+echo "WireGuard server public key: ${SERVER_PUBLIC_KEY}"
+echo "Peer configs are in /opt/wireguard/peers/"
