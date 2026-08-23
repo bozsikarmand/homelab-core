@@ -93,6 +93,7 @@ resource "null_resource" "install_mongodb" {
   provisioner "file" {
     content     = <<-EOF
 MONGODB_VERSION=$(printf '%s' '${base64encode(var.mongodb_version)}' | base64 -d)
+ROOT_PASSWORD_B64='${base64encode(nonsensitive(var.root_password))}'
 EOF
     destination = "/tmp/mongodb.env"
   }
@@ -101,8 +102,5 @@ EOF
     inline = [
       "set -a; . /tmp/mongodb.env; set +a; /tmp/install-mongodb.sh; shred -u /tmp/mongodb.env 2>/dev/null || rm -f /tmp/mongodb.env",
     ]
-    environment = {
-      ROOT_PASSWORD_B64 = base64encode(var.root_password)
-    }
   }
 }

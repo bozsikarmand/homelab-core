@@ -96,6 +96,7 @@ resource "null_resource" "install_gitlab_ce" {
     content     = <<-EOF
 DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
 REGISTRY_DOMAIN=$(printf '%s' '${base64encode(var.registry_domain)}' | base64 -d)
+ADMIN_PASSWORD_B64='${base64encode(nonsensitive(var.admin_password))}'
 ADMIN_PASSWORD_FILE=$(printf '%s' '${base64encode(var.admin_password_file)}' | base64 -d)
 ADMIN_EMAIL=$(printf '%s' '${base64encode(var.admin_email)}' | base64 -d)
 VERSION=$(printf '%s' '${base64encode(var.gitlab_version)}' | base64 -d)
@@ -104,30 +105,21 @@ WEB_PORT=$(printf '%s' '${base64encode(var.web_host_port)}' | base64 -d)
 REGISTRY_PORT=$(printf '%s' '${base64encode(var.registry_host_port)}' | base64 -d)
 KEYCLOAK_ISSUER_URL=$(printf '%s' '${base64encode(var.keycloak_issuer_url)}' | base64 -d)
 KEYCLOAK_CLIENT_ID=$(printf '%s' '${base64encode(var.keycloak_client_id)}' | base64 -d)
+KEYCLOAK_CLIENT_SECRET_B64='${base64encode(nonsensitive(var.keycloak_client_secret))}'
 KEYCLOAK_CLIENT_SECRET_FILE=$(printf '%s' '${base64encode(var.keycloak_client_secret_file)}' | base64 -d)
 ENABLE_SMTP=$(printf '%s' '${base64encode(var.smtp_host != "" ? "true" : "false")}' | base64 -d)
 SMTP_HOST=$(printf '%s' '${base64encode(var.smtp_host)}' | base64 -d)
 SMTP_PORT=$(printf '%s' '${base64encode(var.smtp_port)}' | base64 -d)
 SMTP_USER=$(printf '%s' '${base64encode(var.smtp_user)}' | base64 -d)
+SMTP_PASSWORD_B64='${base64encode(nonsensitive(var.smtp_password))}'
 SMTP_DOMAIN=$(printf '%s' '${base64encode(var.smtp_domain)}' | base64 -d)
 BACKUP_RETENTION_DAYS=$(printf '%s' '${base64encode(var.backup_retention_days)}' | base64 -d)
 RESTIC_REPOSITORY=$(printf '%s' '${base64encode(var.restic_repository)}' | base64 -d)
+RESTIC_PASSWORD_B64='${base64encode(nonsensitive(var.restic_password))}'
 RESTIC_AWS_ACCESS_KEY_ID_B64='${base64encode(var.restic_aws_access_key_id)}'
+RESTIC_AWS_SECRET_ACCESS_KEY_B64='${base64encode(nonsensitive(var.restic_aws_secret_access_key))}'
 EOF
     destination = "/tmp/gitlab-ce.env"
-  }
-
-  provisioner "remote-exec" {
-    inline = [
-      "set -a; . /tmp/gitlab-ce.env; set +a; /tmp/install-gitlab-ce.sh; shred -u /tmp/gitlab-ce.env 2>/dev/null || rm -f /tmp/gitlab-ce.env",
-    ]
-    environment = {
-      ADMIN_PASSWORD_B64               = base64encode(var.admin_password)
-      KEYCLOAK_CLIENT_SECRET_B64       = base64encode(var.keycloak_client_secret)
-      SMTP_PASSWORD_B64                = base64encode(var.smtp_password)
-      RESTIC_PASSWORD_B64              = base64encode(var.restic_password)
-      RESTIC_AWS_SECRET_ACCESS_KEY_B64 = base64encode(var.restic_aws_secret_access_key)
-    }
   }
 
   provisioner "remote-exec" {

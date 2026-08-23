@@ -60,7 +60,9 @@ resource "null_resource" "install_argocd" {
   }
 
   provisioner "file" {
-    content     = ""
+    content     = <<-EOF
+ARGOCD_ADMIN_PASSWORD_B64='${base64encode(nonsensitive(var.argocd_admin_password))}'
+EOF
     destination = "/tmp/argocd.env"
   }
 
@@ -68,8 +70,5 @@ resource "null_resource" "install_argocd" {
     inline = [
       "set -a; . /tmp/argocd.env; set +a; sudo /opt/install/scripts/install-argocd.sh; rc=$?; rm -f /tmp/argocd.env; exit $rc",
     ]
-    environment = {
-      ARGOCD_ADMIN_PASSWORD_B64 = base64encode(var.argocd_admin_password)
-    }
   }
 }
