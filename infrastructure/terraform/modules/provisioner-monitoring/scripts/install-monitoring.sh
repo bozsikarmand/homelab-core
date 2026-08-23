@@ -1,0 +1,154 @@
+#!/bin/bash
+set -euo pipefail
+
+GRAFANA_ADMIN_PASSWORD_B64="${GRAFANA_ADMIN_PASSWORD_B64:-}"
+DOMAIN="${DOMAIN:-$(printf '%s' 'bG9jYWw=' | base64 -d)}"
+
+if [[ -z "$GRAFANA_ADMIN_PASSWORD_B64" ]]; then
+  echo "ERROR: GRAFANA_ADMIN_PASSWORD is required" >&2
+  exit 1
+fi
+
+GRAFANA_ADMIN_PASSWORD=$(printf '%s' "$GRAFANA_ADMIN_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+  echo "ERROR: Failed to decode GRAFANA_ADMIN_PASSWORD" >&2
+  exit 1
+}
+
+mkdir -p /opt/monitoring/{victoriametrics,loki,grafana/{data,provisioning/datasources,provisioning/dashboards}}
+chown -R deploy:deploy /opt/monitoring
+
+# Grafana datasource provisioning
+cat > /opt/monitoring/grafana/provisioning/datasources/datasources.yml <<EOF
+apiVersion: 1
+datasources:
+  - name: VictoriaMetrics
+    type: prometheus
+    access: proxy
+    url: http://victoriametrics:8428
+    isDefault: true
+    editable: false
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+EOF
+chown -R deploy:deploy /opt/monitoring/grafana
+
+# Loki minimal config
+cat > /opt/monitoring/loki/loki.yml <<EOF
+auth_enabled: false
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+common:
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: boltdb-shipper
+      object_store: filesystem
+      schema: v11
+      index:
+        prefix: index_
+        period: 24h
+EOF
+chown deploy:deploy /opt/monitoring/loki/loki.yml
+
+# Podman compose
+cat > /opt/monitoring/podman-compose.yml <<EOF
+version: "3.8"
+services:
+  victoriametrics:
+    image: docker.io/victoriametrics/victoria-metrics:latest
+    container_name: victoriametrics
+    command:
+      - "--promscrape.config=/etc/victoriametrics/scrape.yml"
+      - "--retentionPeriod=30d"
+      - "--httpListenAddr=:8428"
+    ports:
+      - "8428:8428"
+    volumes:
+      - /opt/monitoring/victoriametrics:/victoria-metrics-data:Z
+      - /opt/monitoring/victoriametrics/scrape.yml:/etc/victoriametrics/scrape.yml:ro,Z
+    restart: unless-stopped
+
+  loki:
+    image: docker.io/grafana/loki:2.9
+    container_name: loki
+    command: ["-config.file=/etc/loki/loki.yml"]
+    ports:
+      - "3100:3100"
+    volumes:
+      - /opt/monitoring/loki/loki.yml:/etc/loki/loki.yml:ro,Z
+      - /opt/monitoring/loki/data:/loki:Z
+    restart: unless-stopped
+
+  grafana:
+    image: docker.io/grafana/grafana:latest
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: "https://monitoring.${DOMAIN}"
+    ports:
+      - "3000:3000"
+    volumes:
+      - /opt/monitoring/grafana/data:/var/lib/grafana:Z
+      - /opt/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro,Z
+    depends_on:
+      - victoriametrics
+      - loki
+    restart: unless-stopped
+EOF
+chown deploy:deploy /opt/monitoring/podman-compose.yml
+
+# Minimal scrape config (self-monitoring + placeholder for orchestrator)
+cat > /opt/monitoring/victoriametrics/scrape.yml <<EOF
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: 'victoriametrics'
+    static_configs:
+      - targets: ['localhost:8428']
+  - job_name: 'loki'
+    static_configs:
+      - targets: ['localhost:3100']
+  - job_name: 'grafana'
+    static_configs:
+      - targets: ['localhost:3000']
+EOF
+chown deploy:deploy /opt/monitoring/victoriametrics/scrape.yml
+
+sudo -u deploy /usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml up -d
+
+# Wait for services
+for svc in "victoriametrics:8428" "loki:3100" "grafana:3000"; do
+  name=${svc%%:*}
+  port=${svc##*:}
+  echo "Waiting for ${name} on port ${port}..."
+  for i in {1..60}; do
+    if curl -fsS "http://localhost:${port}/" >/dev/null 2>&1 || curl -fsS "http://localhost:${port}/ready" >/dev/null 2>&1; then
+      echo "${name} is ready"
+      break
+    fi
+    sleep 2
+    if [[ "$i" -eq 60 ]]; then
+      echo "ERROR: ${name} did not become ready" >&2
+      exit 1
+    fi
+  done
+done
+
+echo "Monitoring stack installation complete"
+echo "  VictoriaMetrics: http://localhost:8428"
+echo "  Loki:            http://localhost:3100"
+echo "  Grafana:         http://localhost:3000"
