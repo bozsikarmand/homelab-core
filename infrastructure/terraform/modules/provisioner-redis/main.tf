@@ -93,7 +93,6 @@ resource "null_resource" "install_redis" {
   provisioner "file" {
     content     = <<-EOF
 REDIS_VERSION=$(printf '%s' '${base64encode(var.redis_version)}' | base64 -d)
-REDIS_PASSWORD_B64='${base64encode(nonsensitive(var.password))}'
 EOF
     destination = "/tmp/redis.env"
   }
@@ -102,5 +101,8 @@ EOF
     inline = [
       "set -a; . /tmp/redis.env; set +a; /tmp/install-redis.sh; shred -u /tmp/redis.env 2>/dev/null || rm -f /tmp/redis.env",
     ]
+    environment = {
+      REDIS_PASSWORD_B64 = base64encode(var.password)
+    }
   }
 }

@@ -74,14 +74,10 @@ SELF_IP=${base64encode(local.self_ip)}
 POSTGRES_VERSION=${base64encode(var.postgres_version)}
 POSTGRES_DATA_DIR=${base64encode(var.postgres_data_dir)}
 SUPERUSER_USERNAME=${base64encode(var.superuser_username)}
-SUPERUSER_PASSWORD_B64='${base64encode(nonsensitive(var.superuser_password))}'
 REPL_USERNAME=${base64encode(var.repl_username)}
-REPL_PASSWORD_B64='${base64encode(nonsensitive(var.repl_password))}'
 ADMIN_USERNAME=${base64encode(var.admin_username)}
-ADMIN_PASSWORD_B64='${base64encode(nonsensitive(var.admin_password))}'
 ADMIN_DATABASE=${base64encode(var.admin_database)}
 LISTEN_ADDRESS=${base64encode(var.listen_address)}
-EXTRA_DATABASES_B64='${base64encode(jsonencode(nonsensitive(var.extra_databases)))}'
 EOF
     destination = "/tmp/postgresql-ha.env"
   }
@@ -90,5 +86,11 @@ EOF
     inline = [
       "set -a; . /tmp/postgresql-ha.env; set +a; sudo /opt/install/scripts/install-postgresql-ha.sh; rc=$?; rm -f /tmp/postgresql-ha.env; exit $rc",
     ]
+    environment = {
+      SUPERUSER_PASSWORD_B64 = base64encode(var.superuser_password)
+      REPL_PASSWORD_B64      = base64encode(var.repl_password)
+      ADMIN_PASSWORD_B64     = base64encode(var.admin_password)
+      EXTRA_DATABASES_B64    = base64encode(jsonencode(var.extra_databases))
+    }
   }
 }

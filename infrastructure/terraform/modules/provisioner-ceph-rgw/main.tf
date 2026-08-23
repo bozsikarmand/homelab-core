@@ -62,7 +62,6 @@ resource "null_resource" "install_ceph_rgw" {
   provisioner "file" {
     content     = <<-EOF
 RGW_USER=${base64encode(var.rgw_user)}
-RGW_PASSWORD_B64='${base64encode(nonsensitive(var.rgw_password))}'
 EOF
     destination = "/tmp/ceph-rgw.env"
   }
@@ -71,5 +70,8 @@ EOF
     inline = [
       "set -a; . /tmp/ceph-rgw.env; set +a; sudo /opt/install/scripts/install-ceph-rgw.sh; rc=$?; rm -f /tmp/ceph-rgw.env; exit $rc",
     ]
+    environment = {
+      RGW_PASSWORD_B64 = base64encode(var.rgw_password)
+    }
   }
 }
