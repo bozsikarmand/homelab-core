@@ -65,8 +65,8 @@ DB_HOST=${base64encode(var.db_host)}
 DB_PORT=${base64encode(var.db_port)}
 DB_NAME=${base64encode(var.db_name)}
 DB_USERNAME=${base64encode(var.db_username)}
-DB_PASSWORD_B64='${base64encode(var.db_password)}'
-API_KEY_B64='${base64encode(var.api_key)}'
+DB_PASSWORD_B64='${base64encode(nonsensitive(var.db_password))}'
+API_KEY_B64='${base64encode(nonsensitive(var.api_key))}'
 EOF
     destination = "/tmp/powerdns.env"
   }

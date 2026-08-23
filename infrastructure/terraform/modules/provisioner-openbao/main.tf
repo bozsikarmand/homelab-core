@@ -13,7 +13,7 @@ terraform {
 
 locals {
   cluster_addr       = var.cluster_addr != "" ? var.cluster_addr : replace(var.api_addr, ":8200", ":8201")
-  admin_password_b64 = var.admin_password != "" ? base64encode(var.admin_password) : ""
+  admin_password_b64 = var.admin_password != "" ? base64encode(nonsensitive(var.admin_password)) : ""
   bastion_key_path   = coalesce(var.bastion_private_key_path, var.ssh_private_key_path)
 }
 

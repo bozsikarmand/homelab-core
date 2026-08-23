@@ -61,7 +61,7 @@ resource "null_resource" "install_argocd" {
 
   provisioner "file" {
     content     = <<-EOF
-ARGOCD_ADMIN_PASSWORD_B64='${base64encode(var.argocd_admin_password)}'
+ARGOCD_ADMIN_PASSWORD_B64='${base64encode(nonsensitive(var.argocd_admin_password))}'
 EOF
     destination = "/tmp/argocd.env"
   }
