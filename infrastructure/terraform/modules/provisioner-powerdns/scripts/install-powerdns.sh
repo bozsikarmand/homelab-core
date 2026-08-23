@@ -1,0 +1,94 @@
+#!/bin/bash
+set -euo pipefail
+
+DB_HOST="${DB_HOST:-$(printf '%s' 'MTI3LjAuMC4x' | base64 -d)}"
+DB_PORT="${DB_PORT:-$(printf '%s' 'NTQzMg==' | base64 -d)}"
+DB_NAME="${DB_NAME:-$(printf '%s' 'cG93ZXJkbnM=' | base64 -d)}"
+DB_USERNAME="${DB_USERNAME:-$(printf '%s' 'cG93ZXJkbnM=' | base64 -d)}"
+DB_PASSWORD_B64="${DB_PASSWORD_B64:-}"
+API_KEY_B64="${API_KEY_B64:-}"
+
+if [[ -z "$DB_PASSWORD_B64" || -z "$API_KEY_B64" ]]; then
+  echo "ERROR: DB_PASSWORD and API_KEY are required" >&2
+  exit 1
+fi
+
+DB_PASSWORD=$(printf '%s' "$DB_PASSWORD_B64" | base64 -d 2>/dev/null) || {
+  echo "ERROR: Failed to decode DB_PASSWORD" >&2
+  exit 1
+}
+API_KEY=$(printf '%s' "$API_KEY_B64" | base64 -d 2>/dev/null) || {
+  echo "ERROR: Failed to decode API_KEY" >&2
+  exit 1
+}
+
+export PGPASSWORD="$DB_PASSWORD"
+
+# Create database and user if they don't exist (requires admin credentials)
+# For bootstrap we assume the PostgreSQL HA admin database exists and the
+# superuser password is available; here we use the provided powerdns user which
+# must have been created beforehand.
+
+# Wait for PostgreSQL
+for i in {1..60}; do
+  if psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -c "SELECT 1" >/dev/null 2>&1; then
+    echo "PostgreSQL backend is reachable"
+    break
+  fi
+  sleep 2
+  if [[ "$i" -eq 60 ]]; then
+    echo "ERROR: PostgreSQL backend not reachable" >&2
+    exit 1
+  fi
+done
+
+# Initialise schema if not already present
+SCHEMA_EXISTS=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -tc "SELECT 1 FROM information_schema.tables WHERE table_name='domains';" 2>/dev/null | xargs || true)
+if [[ "$SCHEMA_EXISTS" != "1" ]]; then
+  echo "Initialising PowerDNS schema..."
+  SCHEMA_FILE="/usr/share/doc/pdns-backend-postgresql/schema.pgsql.sql"
+  if [[ -f "$SCHEMA_FILE" ]]; then
+    psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -f "$SCHEMA_FILE" >/dev/null
+  else
+    echo "WARNING: PowerDNS PostgreSQL schema file not found at $SCHEMA_FILE" >&2
+  fi
+fi
+
+# Configure PowerDNS
+cat > /etc/pdns/pdns.conf <<EOF
+launch=gpgsql
+gpgsql-host=${DB_HOST}
+gpgsql-port=${DB_PORT}
+gpgsql-dbname=${DB_NAME}
+gpgsql-user=${DB_USERNAME}
+gpgsql-password=${DB_PASSWORD}
+api=yes
+api-key=${API_KEY}
+webserver=yes
+webserver-address=0.0.0.0
+webserver-port=8081
+webserver-allow-from=0.0.0.0/0
+master=yes
+slave=no
+EOF
+chmod 640 /etc/pdns/pdns.conf
+chown root:pdns /etc/pdns/pdns.conf
+
+# SELinux allow pdns to bind port 53
+setsebool -P pdns_can_network_connect 1 2>/dev/null || true
+
+systemctl enable --now pdns
+
+for i in {1..30}; do
+  if curl -fsS -H "X-API-Key: ${API_KEY}" "http://localhost:8081/api/v1/servers/localhost" >/dev/null 2>&1; then
+    echo "PowerDNS API is ready"
+    break
+  fi
+  sleep 2
+  if [[ "$i" -eq 30 ]]; then
+    echo "ERROR: PowerDNS API did not become ready" >&2
+    exit 1
+  fi
+done
+
+echo "PowerDNS installation complete"
