@@ -181,6 +181,13 @@ chown deploy:deploy /opt/monitoring/victoriametrics/scrape.yml
 # Rootless podman needs linger enabled and XDG_RUNTIME_DIR for sudo -u deploy
 sudo loginctl enable-linger deploy 2>/dev/null || true
 DEPLOY_UID=$(id -u deploy)
+
+# Pre-pull images so podman-compose does not hang on a slow/intermittent pull.
+for image in docker.io/victoriametrics/victoria-metrics:latest docker.io/grafana/loki:2.9 docker.io/grafana/grafana:latest; do
+  echo "Pulling ${image}..."
+  sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman pull --retry 5 "$image"
+done
+
 sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml up -d
 
 # Wait for services
@@ -189,13 +196,17 @@ for svc in "victoriametrics:8428" "loki:3100" "grafana:3000"; do
   port=${svc##*:}
   echo "Waiting for ${name} on port ${port}..."
   for i in {1..60}; do
-    if curl -fsS "http://localhost:${port}/" >/dev/null 2>&1 || curl -fsS "http://localhost:${port}/ready" >/dev/null 2>&1; then
+    if curl -fsS --max-time 5 "http://localhost:${port}/" >/dev/null 2>&1 || curl -fsS --max-time 5 "http://localhost:${port}/ready" >/dev/null 2>&1; then
       echo "${name} is ready"
       break
     fi
     sleep 2
     if [[ "$i" -eq 60 ]]; then
       echo "ERROR: ${name} did not become ready" >&2
+      echo "=== podman ps ===" >&2
+      sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman ps --all >&2 || true
+      echo "=== ${name} logs ===" >&2
+      sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman logs "$name" >&2 || true
       exit 1
     fi
   done
