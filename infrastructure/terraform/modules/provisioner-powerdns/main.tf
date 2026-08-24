@@ -96,7 +96,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/powerdns.env; set +a; sudo -E /opt/install/scripts/install-powerdns.sh; rc=$?; rm -f /tmp/powerdns.env; exit $rc",
+      "sudo -E ENV_FILE=/tmp/powerdns.env /opt/install/scripts/install-powerdns.sh; rc=$?; rm -f /tmp/powerdns.env; exit $rc",
     ]
   }
 }

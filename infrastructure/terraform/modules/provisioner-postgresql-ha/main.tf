@@ -108,7 +108,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/postgresql-ha.env; set +a; sudo -E /opt/install/scripts/install-postgresql-ha.sh --superuser-password '${nonsensitive(var.superuser_password)}' --repl-password '${nonsensitive(var.repl_password)}' --admin-password '${nonsensitive(var.admin_password)}'; rc=$?; rm -f /tmp/postgresql-ha.env; exit $rc",
+      "sudo -E ENV_FILE=/tmp/postgresql-ha.env /opt/install/scripts/install-postgresql-ha.sh --superuser-password '${nonsensitive(var.superuser_password)}' --repl-password '${nonsensitive(var.repl_password)}' --admin-password '${nonsensitive(var.admin_password)}'; rc=$?; rm -f /tmp/postgresql-ha.env; exit $rc",
     ]
   }
 }

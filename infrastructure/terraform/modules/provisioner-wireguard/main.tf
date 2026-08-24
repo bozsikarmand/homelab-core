@@ -95,7 +95,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/wireguard.env; set +a; sudo -E /opt/install/scripts/install-wireguard.sh; rc=$?; rm -f /tmp/wireguard.env; exit $rc",
+      "sudo -E ENV_FILE=/tmp/wireguard.env /opt/install/scripts/install-wireguard.sh; rc=$?; rm -f /tmp/wireguard.env; exit $rc",
     ]
   }
 }

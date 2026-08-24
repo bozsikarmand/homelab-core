@@ -91,7 +91,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/argocd.env; set +a; sudo -E /opt/install/scripts/install-argocd.sh; rc=$?; rm -f /tmp/argocd.env; exit $rc",
+      "sudo -E ENV_FILE=/tmp/argocd.env /opt/install/scripts/install-argocd.sh; rc=$?; rm -f /tmp/argocd.env; exit $rc",
     ]
   }
 }

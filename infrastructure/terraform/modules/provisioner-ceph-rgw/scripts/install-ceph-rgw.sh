@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 RGW_USER="${RGW_USER:-$(printf '%s' 'aG9tZWxhYg==' | base64 -d)}"
 RGW_PASSWORD_B64="${RGW_PASSWORD_B64:-}"
 

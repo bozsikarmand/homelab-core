@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 CA_PASSWORD_B64="${CA_PASSWORD_B64:-}"
 PROVISIONER_PASSWORD_B64="${PROVISIONER_PASSWORD_B64:-}"
 DOMAIN="${DOMAIN:-$(printf '%s' 'bG9jYWw=' | base64 -d)}"

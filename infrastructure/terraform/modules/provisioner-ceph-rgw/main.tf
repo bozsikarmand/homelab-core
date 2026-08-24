@@ -92,7 +92,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/ceph-rgw.env; set +a; sudo -E /opt/install/scripts/install-ceph-rgw.sh; rc=$?; rm -f /tmp/ceph-rgw.env; exit $rc",
+      "sudo -E ENV_FILE=/tmp/ceph-rgw.env /opt/install/scripts/install-ceph-rgw.sh; rc=$?; rm -f /tmp/ceph-rgw.env; exit $rc",
     ]
   }
 }

@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 ARGOCD_ADMIN_PASSWORD_B64="${ARGOCD_ADMIN_PASSWORD_B64:-}"
 
 if [[ -z "$ARGOCD_ADMIN_PASSWORD_B64" ]]; then
