@@ -85,15 +85,15 @@ resource "null_resource" "install_redis_cluster" {
 
   provisioner "file" {
     content     = <<-EOF
-NODE_NAME=${base64encode(var.node_name)}
-NODE_INDEX=${base64encode(var.node_index)}
-SELF_IP=${base64encode(var.ssh_host)}
-MASTER_PORT=${base64encode(var.master_port)}
-REPLICA_PORT=${base64encode(var.replica_port)}
-BUS_OFFSET=${base64encode(var.cluster_bus_port_offset)}
+NODE_NAME=${var.node_name}
+NODE_INDEX=${var.node_index}
+SELF_IP=${var.ssh_host}
+MASTER_PORT=${var.master_port}
+REPLICA_PORT=${var.replica_port}
+BUS_OFFSET=${var.cluster_bus_port_offset}
 REDIS_PASSWORD_B64='${base64encode(nonsensitive(var.redis_password))}'
 CLUSTER_NODES=${base64encode(jsonencode(var.cluster_nodes))}
-IS_BOOTSTRAP=${base64encode(local.is_bootstrap_node ? "1" : "0")}
+IS_BOOTSTRAP=${local.is_bootstrap_node ? "1" : "0"}
 EOF
     destination = "/tmp/redis-cluster.env"
   }

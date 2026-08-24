@@ -85,7 +85,7 @@ resource "null_resource" "install_monitoring" {
   provisioner "file" {
     content     = <<-EOF
 GRAFANA_ADMIN_PASSWORD_B64='${base64encode(nonsensitive(var.grafana_admin_password))}'
-DOMAIN=${base64encode(var.domain)}
+DOMAIN=${var.domain}
 EOF
     destination = "/tmp/monitoring.env"
   }

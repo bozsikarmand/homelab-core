@@ -84,10 +84,10 @@ resource "null_resource" "install_wireguard" {
 
   provisioner "file" {
     content     = <<-EOF
-LISTEN_PORT=${base64encode(var.listen_port)}
-VPN_SUBNET=${base64encode(var.vpn_subnet)}
-SERVER_IP=${base64encode(var.server_ip)}
-PUBLIC_ENDPOINT=${base64encode(var.ssh_host)}
+LISTEN_PORT=${var.listen_port}
+VPN_SUBNET=${var.vpn_subnet}
+SERVER_IP=${var.server_ip}
+PUBLIC_ENDPOINT=${var.ssh_host}
 PEERS_B64='${base64encode(jsonencode(var.peers))}'
 EOF
     destination = "/tmp/wireguard.env"
