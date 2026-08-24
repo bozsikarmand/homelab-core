@@ -61,9 +61,25 @@ ensure_podman_compose() {
   fi
 }
 
+ensure_epel() {
+  if ! rpm -q oracle-epel-release-el9 >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y oracle-epel-release-el9
+  fi
+  sudo dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || true
+}
+
+ensure_psql() {
+  if command -v psql >/dev/null 2>&1; then return 0; fi
+  wait_for_dnf_lock
+  sudo dnf module enable -y postgresql:16
+  sudo dnf install -y postgresql
+}
+
+ensure_epel
 ensure_package pdns
 ensure_package pdns-backend-postgresql
-ensure_package postgresql16-client
+ensure_psql
 
 export PGPASSWORD="$DB_PASSWORD"
 
@@ -90,10 +106,13 @@ SCHEMA_EXISTS=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME"
 if [[ "$SCHEMA_EXISTS" != "1" ]]; then
   echo "Initialising PowerDNS schema..."
   SCHEMA_FILE="/usr/share/doc/pdns-backend-postgresql/schema.pgsql.sql"
-  if [[ -f "$SCHEMA_FILE" ]]; then
+  if [[ ! -f "$SCHEMA_FILE" ]]; then
+    SCHEMA_FILE=$(find /usr/share -name 'schema.pgsql.sql' 2>/dev/null | head -1 || true)
+  fi
+  if [[ -n "$SCHEMA_FILE" && -f "$SCHEMA_FILE" ]]; then
     psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -f "$SCHEMA_FILE" >/dev/null
   else
-    echo "WARNING: PowerDNS PostgreSQL schema file not found at $SCHEMA_FILE" >&2
+    echo "WARNING: PowerDNS PostgreSQL schema file not found" >&2
   fi
 fi
 
