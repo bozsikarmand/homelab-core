@@ -34,7 +34,6 @@ locals {
       "python3-psycopg2",
       "postgresql16-server",
       "postgresql16-contrib",
-      "etcd",
       "haproxy",
       "socat",
     ]
@@ -62,7 +61,8 @@ EOT
       # Kernel params
       "sysctl -p /etc/sysctl.d/99-postgresql.conf",
 
-      # Create data directories
+      # Create data directories and users
+      "id etcd &>/dev/null || useradd -r -s /sbin/nologin etcd",
       "mkdir -p /var/lib/pgsql/data /var/lib/etcd /var/lib/haproxy",
       "chown -R postgres:postgres /var/lib/pgsql",
       "chown -R etcd:etcd /var/lib/etcd",
