@@ -50,6 +50,53 @@ fi
 # Generate a random etcd password for the etcd user (not exposed)
 ETCD_PASSWORD=$(openssl rand -base64 32)
 
+# Ensure required users and packages exist (cloud-init may not have finished)
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_user() {
+  local user="$1"
+  id "$user" &>/dev/null || sudo useradd -r -s /sbin/nologin "$user"
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_user etcd
+ensure_user postgres
+ensure_user haproxy
+
+ensure_package etcd
+ensure_package haproxy
+ensure_package "postgresql${POSTGRES_VERSION}-server"
+ensure_package "postgresql${POSTGRES_VERSION}-contrib"
+
+if ! command -v patroni >/dev/null 2>&1; then
+  wait_for_dnf_lock
+  sudo dnf install -y python3-pip
+  sudo python3 -m pip install --upgrade pip
+  sudo python3 -m pip install "patroni[etcd3]" python-etcd
+fi
+
 # Setup etcd
 sudo mkdir -p /etc/etcd /var/lib/etcd
 sudo chown -R etcd:etcd /var/lib/etcd
