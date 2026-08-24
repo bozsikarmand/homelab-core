@@ -199,6 +199,7 @@ mkdir -p /var/log/traefik
 
 chown -R traefik:traefik "$TRAEFIK_CONFIG_DIR"
 chown -R traefik:traefik /var/log/traefik
+restorecon -Rv "$TRAEFIK_CONFIG_DIR" /var/log/traefik /usr/local/bin/traefik 2>/dev/null || true
 
 setcap 'cap_net_bind_service=+ep' /usr/local/bin/traefik
 
