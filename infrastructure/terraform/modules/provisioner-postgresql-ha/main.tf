@@ -14,8 +14,31 @@ locals {
   etcd_endpoints      = length(var.cluster_nodes) > 0 ? join(",", [for n in var.cluster_nodes : "${n}:2379"]) : "${local.self_ip}:2379"
 }
 
+# Wait for cloud-init to complete before running any provisioners
+resource "null_resource" "wait_for_cloud_init" {
+  connection {
+    type        = "ssh"
+    host        = var.ssh_host
+    user        = var.ssh_user
+    private_key = file(var.ssh_private_key_path)
+    port        = var.ssh_port
+
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_private_key) : null
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "echo 'Waiting for cloud-init to complete...'",
+      "for i in $(seq 1 60); do if [ -f /var/lib/cloud/instance/boot-finished ]; then echo 'cloud-init finished'; exit 0; fi; echo \"waiting for cloud-init ($i/60)...\"; sleep 5; done; echo 'ERROR: cloud-init did not finish'; exit 1",
+    ]
+  }
+}
+
 # Upload installation/configuration scripts
 resource "null_resource" "upload_scripts" {
+  depends_on = [null_resource.wait_for_cloud_init]
   connection {
     type        = "ssh"
     host        = var.ssh_host
