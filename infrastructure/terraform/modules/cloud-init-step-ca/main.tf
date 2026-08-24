@@ -21,6 +21,7 @@ locals {
 
     packages = [
       "podman",
+      "oracle-epel-release-el9",
       "podman-compose",
       "firewalld",
       "curl",
