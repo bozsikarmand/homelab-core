@@ -154,7 +154,11 @@ chown deploy:deploy /opt/redis/podman-compose.yml
 # Start containers
 ensure_podman
 ensure_podman_compose
-sudo -u deploy /usr/bin/podman-compose -f /opt/redis/podman-compose.yml up -d
+
+# Rootless podman needs linger enabled and XDG_RUNTIME_DIR for sudo -u deploy
+sudo loginctl enable-linger deploy 2>/dev/null || true
+DEPLOY_UID=$(id -u deploy)
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman-compose -f /opt/redis/podman-compose.yml up -d
 
 # Wait for local instances to be reachable
 ensure_package redis

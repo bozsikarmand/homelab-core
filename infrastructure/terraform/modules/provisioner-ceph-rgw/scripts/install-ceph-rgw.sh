@@ -99,7 +99,10 @@ jq -n \
 chown deploy:deploy /opt/ceph-rgw/etc/secrets.json
 chmod 600 /opt/ceph-rgw/etc/secrets.json
 
-sudo -u deploy /usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d
+# Rootless podman needs linger enabled and XDG_RUNTIME_DIR for sudo -u deploy
+sudo loginctl enable-linger deploy 2>/dev/null || true
+DEPLOY_UID=$(id -u deploy)
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d
 
 for i in {1..120}; do
   if curl -fsS "http://localhost:8080" >/dev/null 2>&1 || curl -fsS "http://localhost:8080/admin" >/dev/null 2>&1; then

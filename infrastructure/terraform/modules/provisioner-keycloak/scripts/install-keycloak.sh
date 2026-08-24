@@ -249,4 +249,7 @@ sudo firewall-cmd --reload 2>/dev/null || true
 ensure_podman
 ensure_podman_compose
 
+# Enable linger for the deploy user so rootless podman works without an active login session
+sudo loginctl enable-linger deploy 2>/dev/null || true
+
 sudo touch "$IDEMPOTENCY_MARKER"
