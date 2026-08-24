@@ -86,8 +86,15 @@ ensure_user postgres
 ensure_user haproxy
 
 ensure_package haproxy
-ensure_package "postgresql${POSTGRES_VERSION}-server"
-ensure_package "postgresql${POSTGRES_VERSION}-contrib"
+
+ensure_postgresql() {
+  if ! rpm -q postgresql-server >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf module enable -y "postgresql:${POSTGRES_VERSION}"
+    sudo dnf install -y postgresql-server postgresql-contrib
+  fi
+}
+ensure_postgresql
 
 # etcd is not in the default OL9 repos; enable the Oracle Cloud Native Environment repo
 if ! rpm -q oracle-olcne-release-el9 >/dev/null 2>&1; then
@@ -232,7 +239,7 @@ postgresql:
   listen: ${LISTEN_ADDRESS}:5432
   connect_address: ${SELF_IP}:5432
   data_dir: ${POSTGRES_DATA_DIR}
-  bin_dir: /usr/pgsql-${POSTGRES_VERSION}/bin
+  bin_dir: /usr/bin
   pgpass: /tmp/pgpass0
   authentication:
     replication:
@@ -292,14 +299,14 @@ done
 # Create admin user and database
 sleep 5
 export PGPASSWORD="$SUPERUSER_PASSWORD"
-/usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+/usr/bin/psql \
   -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -tc "SELECT 1 FROM pg_roles WHERE rolname='${ADMIN_USERNAME}';" | grep -q 1 || \
-  /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+  /usr/bin/psql \
     -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -c "CREATE USER ${ADMIN_USERNAME} WITH PASSWORD '${ADMIN_PASSWORD}' SUPERUSER CREATEDB;"
 
-/usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+/usr/bin/psql \
   -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='${ADMIN_DATABASE}';" | grep -q 1 || \
-  /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+  /usr/bin/psql \
     -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -c "CREATE DATABASE ${ADMIN_DATABASE} OWNER ${ADMIN_USERNAME};"
 
 # Create optional service databases (e.g. keycloak, orchestrator)
@@ -317,13 +324,13 @@ if [[ -n "$EXTRA_DATABASES_B64" ]]; then
         echo "WARNING: Skipping invalid extra database entry: $db" >&2
         continue
       fi
-      /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+      /usr/bin/psql \
         -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -tc "SELECT 1 FROM pg_roles WHERE rolname='${db_owner}';" | grep -q 1 || \
-        /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+        /usr/bin/psql \
           -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -c "CREATE USER ${db_owner} WITH PASSWORD '${db_password}';"
-      /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+      /usr/bin/psql \
         -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='${db_name}';" | grep -q 1 || \
-        /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+        /usr/bin/psql \
           -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -c "CREATE DATABASE ${db_name} OWNER ${db_owner};"
       echo "Created extra database: ${db_name}"
     done
