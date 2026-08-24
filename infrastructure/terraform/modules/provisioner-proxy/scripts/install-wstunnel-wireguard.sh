@@ -53,6 +53,7 @@ if [[ -z "$WG_EASY_UI_PASSWORD" ]]; then
 fi
 
 log_info "Installing WireGuard + wstunnel VPN packages..."
+wait_for_dnf_lock
 dnf install -y podman wireguard-tools chrony curl jq
 
 # Ensure IP forwarding is enabled for VPN routing.
