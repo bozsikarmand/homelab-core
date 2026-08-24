@@ -184,7 +184,8 @@ for i in {1..30}; do
 done
 
 # Setup Patroni
-sudo mkdir -p /etc/patroni
+sudo mkdir -p /etc/patroni /var/run/postgresql
+sudo chown postgres:postgres /var/run/postgresql
 sudo chown -R postgres:postgres /var/lib/pgsql
 
 cat <<EOF | sudo tee /etc/patroni/patroni.yml >/dev/null
