@@ -92,7 +92,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/monitoring.env; set +a; sudo -E /opt/install/scripts/install-monitoring.sh; rc=$?; rm -f /tmp/monitoring.env; exit $rc",
+      "sudo -E ENV_FILE=/tmp/monitoring.env /opt/install/scripts/install-monitoring.sh; rc=$?; rm -f /tmp/monitoring.env; exit $rc",
     ]
   }
 }

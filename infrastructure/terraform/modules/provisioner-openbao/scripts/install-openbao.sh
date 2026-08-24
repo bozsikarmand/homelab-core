@@ -2,6 +2,15 @@
 set -euo pipefail
 
 # Ensure XDG_RUNTIME_DIR is set for systemd --user (required for SSH sessions)
+
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 USER_ID=$(id -u)
 export XDG_RUNTIME_DIR="/run/user/${USER_ID}"
 

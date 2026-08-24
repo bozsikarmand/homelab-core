@@ -122,7 +122,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/keycloak.env; set +a; sudo -E /tmp/keycloak-scripts/install-keycloak.sh; shred -u /tmp/keycloak.env 2>/dev/null || rm -f /tmp/keycloak.env",
+      "sudo -E ENV_FILE=/tmp/keycloak.env /tmp/keycloak-scripts/install-keycloak.sh; shred -u /tmp/keycloak.env 2>/dev/null || rm -f /tmp/keycloak.env",
     ]
   }
 }
@@ -193,7 +193,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/keycloak-configure.env; set +a; /tmp/keycloak-scripts/configure-keycloak.sh; shred -u /tmp/keycloak-configure.env 2>/dev/null || rm -f /tmp/keycloak-configure.env",
+      "ENV_FILE=/tmp/keycloak-configure.env /tmp/keycloak-scripts/configure-keycloak.sh; shred -u /tmp/keycloak-configure.env 2>/dev/null || rm -f /tmp/keycloak-configure.env",
     ]
   }
 }

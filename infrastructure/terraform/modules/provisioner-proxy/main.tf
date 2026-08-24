@@ -111,7 +111,7 @@ EOF
   provisioner "remote-exec" {
     inline = [
       "chmod 600 /tmp/cf_origin_cert.pem /tmp/cf_origin_key.pem",
-      "set -a; . /tmp/traefik.env; set +a; sudo -E /opt/install/scripts/install-traefik.sh; shred -u /tmp/traefik.env 2>/dev/null || rm -f /tmp/traefik.env",
+      "sudo -E ENV_FILE=/tmp/traefik.env /opt/install/scripts/install-traefik.sh; shred -u /tmp/traefik.env 2>/dev/null || rm -f /tmp/traefik.env",
       "shred -u /tmp/cf_origin_cert.pem 2>/dev/null || rm -f /tmp/cf_origin_cert.pem",
       "shred -u /tmp/cf_origin_key.pem 2>/dev/null || rm -f /tmp/cf_origin_key.pem",
     ]
@@ -219,7 +219,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/warp-access.env; set +a; sudo -E /opt/install/scripts/setup-warp-access.sh; shred -u /tmp/warp-access.env 2>/dev/null || rm -f /tmp/warp-access.env",
+      "sudo -E ENV_FILE=/tmp/warp-access.env /opt/install/scripts/setup-warp-access.sh; shred -u /tmp/warp-access.env 2>/dev/null || rm -f /tmp/warp-access.env",
     ]
   }
 }
@@ -254,7 +254,7 @@ EOF
   provisioner "remote-exec" {
     inline = [
       "chmod 600 /tmp/wstunnel-wireguard.env",
-      "set -a; . /tmp/wstunnel-wireguard.env; set +a; sudo -E /opt/install/scripts/install-wstunnel-wireguard.sh; shred -u /tmp/wstunnel-wireguard.env 2>/dev/null || rm -f /tmp/wstunnel-wireguard.env",
+      "sudo -E ENV_FILE=/tmp/wstunnel-wireguard.env /opt/install/scripts/install-wstunnel-wireguard.sh; shred -u /tmp/wstunnel-wireguard.env 2>/dev/null || rm -f /tmp/wstunnel-wireguard.env",
     ]
   }
 }
@@ -289,7 +289,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/proxy-finalize.env; set +a; sudo -E /opt/install/scripts/finalize-proxy.sh; shred -u /tmp/proxy-finalize.env 2>/dev/null || rm -f /tmp/proxy-finalize.env",
+      "sudo -E ENV_FILE=/tmp/proxy-finalize.env /opt/install/scripts/finalize-proxy.sh; shred -u /tmp/proxy-finalize.env 2>/dev/null || rm -f /tmp/proxy-finalize.env",
     ]
   }
 }

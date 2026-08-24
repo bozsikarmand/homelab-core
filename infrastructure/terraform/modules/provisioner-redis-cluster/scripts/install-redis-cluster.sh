@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 NODE_NAME="${NODE_NAME:-$(printf '%s' 'cmVkaXMtMQ==' | base64 -d)}"
 NODE_INDEX="${NODE_INDEX:-$(printf '%s' 'MA==' | base64 -d)}"
 SELF_IP="${SELF_IP:-$(printf '%s' 'MTI3LjAuMC4x' | base64 -d)}"

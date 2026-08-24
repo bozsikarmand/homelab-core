@@ -2,6 +2,15 @@
 set -euo pipefail
 
 # Read inputs from environment variables with sensible defaults
+
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 DOMAIN="${DOMAIN:-}"
 ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASSWORD_B64="${ADMIN_PASSWORD_B64:-}"

@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 DB_HOST="${DB_HOST:-$(printf '%s' 'MTI3LjAuMC4x' | base64 -d)}"
 DB_PORT="${DB_PORT:-$(printf '%s' 'NTQzMg==' | base64 -d)}"
 DB_NAME="${DB_NAME:-$(printf '%s' 'cG93ZXJkbnM=' | base64 -d)}"

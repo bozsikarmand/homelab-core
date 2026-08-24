@@ -2,6 +2,15 @@
 set -euo pipefail
 
 # Read inputs from environment variables with sensible defaults
+
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 REALM="${REALM:-}"
 CLIENT_ID="${CLIENT_ID:-}"
 REDIRECT_URIS="${REDIRECT_URIS:-}"

@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 LISTEN_PORT="${LISTEN_PORT:-$(printf '%s' 'NTE4MjA=' | base64 -d)}"
 VPN_SUBNET="${VPN_SUBNET:-$(printf '%s' 'MTAuMjAwLjIwMC4wLzI0' | base64 -d)}"
 SERVER_IP="${SERVER_IP:-$(printf '%s' 'MTAuMjAwLjIwMC4x' | base64 -d)}"

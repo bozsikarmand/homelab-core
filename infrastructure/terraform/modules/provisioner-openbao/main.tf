@@ -98,7 +98,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/openbao.env; set +a; /tmp/openbao-scripts/install-openbao.sh; shred -u /tmp/openbao.env 2>/dev/null || rm -f /tmp/openbao.env",
+      "ENV_FILE=/tmp/openbao.env /tmp/openbao-scripts/install-openbao.sh; shred -u /tmp/openbao.env 2>/dev/null || rm -f /tmp/openbao.env",
     ]
   }
 }
@@ -136,7 +136,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/openbao-configure.env; set +a; /tmp/openbao-scripts/configure-openbao.sh; shred -u /tmp/openbao-configure.env 2>/dev/null || rm -f /tmp/openbao-configure.env",
+      "ENV_FILE=/tmp/openbao-configure.env /tmp/openbao-scripts/configure-openbao.sh; shred -u /tmp/openbao-configure.env 2>/dev/null || rm -f /tmp/openbao-configure.env",
     ]
   }
 }
