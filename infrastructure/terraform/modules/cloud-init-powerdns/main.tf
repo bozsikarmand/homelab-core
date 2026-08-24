@@ -20,10 +20,9 @@ locals {
     package_upgrade = false
 
     packages = [
-      "epel-release",
+      "oracle-epel-release-el9",
       "pdns",
       "pdns-backend-postgresql",
-      "postgresql16-client",
       "firewalld",
       "curl",
       "jq",
