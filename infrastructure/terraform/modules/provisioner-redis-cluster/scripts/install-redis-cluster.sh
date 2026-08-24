@@ -90,7 +90,8 @@ write_redis_conf() {
   local port="$1"
   local bus_port="$2"
   local name="$3"
-  local data_dir="/opt/redis/data/${name}"
+  # Inside the container /opt/redis/data/<name> is mounted at /data.
+  local data_dir="/data"
 
   cat > "/opt/redis/config/${name}.conf" <<EOF
 port ${port}
@@ -165,7 +166,7 @@ ensure_package redis
 
 wait_for_redis() {
   local port="$1"
-  for i in {1..30}; do
+  for i in {1..60}; do
     if redis-cli -h "$SELF_IP" -p "$port" -a "$REDIS_PASSWORD" ping 2>/dev/null | grep -q PONG; then
       echo "Redis on port $port is ready"
       return 0
@@ -173,6 +174,12 @@ wait_for_redis() {
     sleep 2
   done
   echo "ERROR: Redis on port $port did not become ready" >&2
+  echo "=== podman ps ===" >&2
+  sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman ps --all >&2 || true
+  echo "=== redis-master logs ===" >&2
+  sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman logs redis-master >&2 || true
+  echo "=== redis-replica logs ===" >&2
+  sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman logs redis-replica >&2 || true
   return 1
 }
 
