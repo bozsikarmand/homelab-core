@@ -29,6 +29,8 @@ locals {
       "curl",
       "jq",
       "redis",
+      "podman-compose",
+      "oracle-epel-release-el9",
     ]
 
     write_files = [

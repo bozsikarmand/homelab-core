@@ -15,6 +15,37 @@ CLUSTER_ADDR="${CLUSTER_ADDR:-}"
 STORAGE="${STORAGE:-file}"
 ENABLE_UI="${ENABLE_UI:-true}"
 
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_podman() {
+  if ! command -v podman >/dev/null 2>&1; then
+    ensure_package podman
+  fi
+}
+
 # Pinned container image digest for OpenBao 2.4.4 (F-HC-P2c-006)
 EXPECTED_VERSION="2.4.4"
 IMAGE_DIGEST="sha256:01bdba095690b1fe7cc1ec956ca422cfe01fd9a994ea28d9a6a2f84886dc9569"
@@ -321,6 +352,7 @@ systemctl --user enable openbao
 systemctl --user enable openbao-unseal
 
 # Start OpenBao (unseal will run after configure creates the init-output.json)
+ensure_podman
 systemctl --user start openbao
 
 # Check service status

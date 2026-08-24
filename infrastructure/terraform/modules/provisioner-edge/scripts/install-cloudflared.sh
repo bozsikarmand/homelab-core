@@ -42,6 +42,45 @@ fi
 
 : "${CLOUDFLARED_VERSION:=2025.2.1}"
 
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_podman() {
+  if ! command -v podman >/dev/null 2>&1; then
+    ensure_package podman
+  fi
+}
+
+ensure_podman_compose() {
+  if ! command -v podman-compose >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || sudo dnf install -y oracle-epel-release-el9
+    sudo dnf install -y podman-compose
+  fi
+}
+
 log_info "Installing Cloudflare Tunnel (cloudflared) version ${CLOUDFLARED_VERSION}..."
 
 ARCH=$(uname -m)
@@ -71,6 +110,7 @@ gpgkey=https://pkg.cloudflare.com/cloudflare-main.gpg
 EOF
 
 log_info "Installing cloudflared..."
+wait_for_dnf_lock
 if dnf install -y cloudflared; then
     log_info "cloudflared installed from repository"
 else
@@ -83,6 +123,7 @@ else
 
     # Remove the broken repo so it cannot interfere with the local install.
     rm -f /etc/yum.repos.d/cloudflared.repo
+    wait_for_dnf_lock
     dnf install -y --nogpgcheck "/tmp/${CLOUDFLARED_RPM}"
 fi
 

@@ -53,6 +53,45 @@ validate_version "$VERSION" "Keycloak version"
 validate_non_empty "$ADMIN_PASSWORD_B64" "Admin password (base64)"
 validate_non_empty "$DB_PASSWORD_B64" "DB password (base64)"
 
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_podman() {
+  if ! command -v podman >/dev/null 2>&1; then
+    ensure_package podman
+  fi
+}
+
+ensure_podman_compose() {
+  if ! command -v podman-compose >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || sudo dnf install -y oracle-epel-release-el9
+    sudo dnf install -y podman-compose
+  fi
+}
+
 # Idempotency guard
 IDEMPOTENCY_MARKER="/var/lib/.homelab-keycloak-${VERSION}"
 if [[ -f "$IDEMPOTENCY_MARKER" ]]; then
@@ -191,10 +230,14 @@ echo "Keycloak installation complete."
 echo "Start with: cd /opt/keycloak && podman-compose --env-file .env up -d"
 
 echo "Opening Keycloak ports in firewall..."
-sudo dnf install -y firewalld 2>/dev/null || true
+wait_for_dnf_lock
+ensure_package firewalld
 sudo systemctl enable --now firewalld 2>/dev/null || true
 sudo firewall-cmd --permanent --add-port=8080/tcp 2>/dev/null || true
 sudo firewall-cmd --permanent --add-port=9000/tcp 2>/dev/null || true
 sudo firewall-cmd --reload 2>/dev/null || true
+
+ensure_podman
+ensure_podman_compose
 
 sudo touch "$IDEMPOTENCY_MARKER"
