@@ -100,7 +100,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/redis-cluster.env; set +a; sudo /opt/install/scripts/install-redis-cluster.sh; rc=$?; rm -f /tmp/redis-cluster.env; exit $rc",
+      "set -a; . /tmp/redis-cluster.env; set +a; sudo -E /opt/install/scripts/install-redis-cluster.sh; rc=$?; rm -f /tmp/redis-cluster.env; exit $rc",
     ]
   }
 }

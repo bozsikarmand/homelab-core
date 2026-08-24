@@ -93,7 +93,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/step-ca.env; set +a; sudo /opt/install/scripts/install-step-ca.sh; rc=$?; rm -f /tmp/step-ca.env; exit $rc",
+      "set -a; . /tmp/step-ca.env; set +a; sudo -E /opt/install/scripts/install-step-ca.sh; rc=$?; rm -f /tmp/step-ca.env; exit $rc",
     ]
   }
 }
