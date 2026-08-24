@@ -382,6 +382,7 @@ backend postgres_replicas
     server ${NODE_NAME} ${SELF_IP}:5432 check port 7000 backup
 EOF
 
+setsebool -P haproxy_connect_any 1 2>/dev/null || true
 sudo systemctl enable --now haproxy
 
 echo "PostgreSQL HA installation complete"
