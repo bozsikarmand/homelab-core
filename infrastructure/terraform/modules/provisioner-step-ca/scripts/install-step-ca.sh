@@ -103,7 +103,10 @@ printf '%s' "$CA_PASSWORD" > "${STEP_PATH}/secrets/password"
 chown deploy:deploy "${STEP_PATH}/secrets/password"
 chmod 600 "${STEP_PATH}/secrets/password"
 
-sudo -u deploy /usr/bin/podman-compose -f "${STEP_PATH}/podman-compose.yml" up -d
+# Rootless podman needs linger enabled and XDG_RUNTIME_DIR for sudo -u deploy
+sudo loginctl enable-linger deploy 2>/dev/null || true
+DEPLOY_UID=$(id -u deploy)
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman-compose -f "${STEP_PATH}/podman-compose.yml" up -d
 
 log_info() { echo "[INFO] $*"; }
 

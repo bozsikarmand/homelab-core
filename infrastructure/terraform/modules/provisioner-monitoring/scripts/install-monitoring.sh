@@ -178,7 +178,10 @@ scrape_configs:
 EOF
 chown deploy:deploy /opt/monitoring/victoriametrics/scrape.yml
 
-sudo -u deploy /usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml up -d
+# Rootless podman needs linger enabled and XDG_RUNTIME_DIR for sudo -u deploy
+sudo loginctl enable-linger deploy 2>/dev/null || true
+DEPLOY_UID=$(id -u deploy)
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml up -d
 
 # Wait for services
 for svc in "victoriametrics:8428" "loki:3100" "grafana:3000"; do

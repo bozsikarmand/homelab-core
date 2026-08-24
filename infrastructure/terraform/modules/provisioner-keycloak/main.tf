@@ -143,6 +143,7 @@ resource "null_resource" "start_keycloak" {
 
   provisioner "remote-exec" {
     inline = [
+      "export XDG_RUNTIME_DIR=/run/user/$(id -u deploy)",
       "if grep -q '^POSTGRES_HOST=' /opt/keycloak/.env && grep -v '^POSTGRES_HOST=$' /opt/keycloak/.env >/dev/null; then",
       "  echo 'Using external PostgreSQL; skipping local postgres startup'",
       "else",
@@ -193,6 +194,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
+      "export XDG_RUNTIME_DIR=/run/user/$(id -u deploy)",
       "ENV_FILE=/tmp/keycloak-configure.env /tmp/keycloak-scripts/configure-keycloak.sh; shred -u /tmp/keycloak-configure.env 2>/dev/null || rm -f /tmp/keycloak-configure.env",
     ]
   }
