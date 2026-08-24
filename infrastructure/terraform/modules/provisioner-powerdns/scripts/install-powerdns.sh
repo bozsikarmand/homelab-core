@@ -55,20 +55,6 @@ ensure_package() {
   fi
 }
 
-ensure_podman() {
-  if ! command -v podman >/dev/null 2>&1; then
-    ensure_package podman
-  fi
-}
-
-ensure_podman_compose() {
-  if ! command -v podman-compose >/dev/null 2>&1; then
-    wait_for_dnf_lock
-    sudo dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || sudo dnf install -y oracle-epel-release-el9
-    sudo dnf install -y podman-compose
-  fi
-}
-
 ensure_epel() {
   if ! rpm -q oracle-epel-release-el9 >/dev/null 2>&1; then
     wait_for_dnf_lock
