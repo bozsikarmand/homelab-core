@@ -5,6 +5,7 @@ Runs heuristic checks on provisioner modules and their install scripts to catch
 common deployment pitfalls before they fail in production.
 """
 
+import argparse
 import os
 import re
 import sys
@@ -12,6 +13,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULES_DIR = ROOT / "infrastructure" / "terraform" / "modules"
+
+# Provisioner modules that are part of the full homelab deploy path
+DEPLOY_PROVISIONERS = {
+    "provisioner-openbao",
+    "provisioner-postgresql-ha",
+    "provisioner-redis-cluster",
+    "provisioner-monitoring",
+    "provisioner-step-ca",
+    "provisioner-powerdns",
+    "provisioner-keycloak",
+    "provisioner-wireguard",
+    "provisioner-proxy",
+    "provisioner-edge",
+    "provisioner-argocd",
+    "provisioner-ceph-rgw",
+}
 
 SENSITIVE_NAMES = {
     "password", "passwd", "secret", "token", "key", "api_key", "auth_key",
@@ -24,9 +41,11 @@ def is_sensitive_var(name: str) -> bool:
     return any(tok in lowered for tok in SENSITIVE_NAMES)
 
 
-def get_modules():
+def get_modules(deploy_only: bool = False):
     for path in sorted(MODULES_DIR.iterdir()):
         if path.is_dir() and path.name.startswith("provisioner-"):
+            if deploy_only and path.name not in DEPLOY_PROVISIONERS:
+                continue
             yield path
 
 
@@ -188,8 +207,20 @@ def check_cloud_init_packages(module_dir: Path):
 
 
 def main():
+    parser = argparse.ArgumentParser(
+        description="Static analysis linter for homelab-core provisioner modules."
+    )
+    parser.add_argument(
+        "--deploy-only",
+        action="store_true",
+        help="Only check provisioner modules that are part of the deploy path",
+    )
+    args = parser.parse_args()
+
     exit_code = 0
-    for module in get_modules():
+    checked = 0
+    for module in get_modules(deploy_only=args.deploy_only):
+        checked += 1
         module_issues = {}
 
         mt_issues = check_main_tf(module)
@@ -212,7 +243,8 @@ def main():
                     print(f"    - {issue}")
 
     if exit_code == 0:
-        print("No obvious provisioner pitfalls found.")
+        scope = "deploy-path " if args.deploy_only else ""
+        print(f"No obvious {scope}provisioner pitfalls found ({checked} modules checked).")
     else:
         print("\nReview the issues above. Some may be false positives.")
 

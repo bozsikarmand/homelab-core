@@ -92,6 +92,15 @@ backend-template-check:
   script:
     - node scripts/verify-backend-template.mjs
 
+provisioner-lint:
+  stage: validate
+  image: python:3-alpine
+  tags:
+    - homelab
+    - podman
+  script:
+    - python3 scripts/lint-provisioners.py --deploy-only
+
 shellcheck:
   stage: validate
   image: koalaman/shellcheck-alpine:latest
