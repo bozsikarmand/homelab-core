@@ -86,7 +86,7 @@ resource "null_resource" "install_step_ca" {
     content     = <<-EOF
 CA_PASSWORD_B64='${base64encode(nonsensitive(var.ca_password))}'
 PROVISIONER_PASSWORD_B64='${base64encode(nonsensitive(var.provisioner_password))}'
-DOMAIN=${base64encode(var.domain)}
+DOMAIN=${var.domain}
 EOF
     destination = "/tmp/step-ca.env"
   }
