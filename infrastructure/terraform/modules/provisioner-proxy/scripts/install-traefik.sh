@@ -155,6 +155,11 @@ log_info "  Cloudflare-only mode: $CLOUDFLARE_ONLY"
 # Install fail2ban for brute-force protection on the proxy VM.
 log_info "Installing fail2ban..."
 wait_for_dnf_lock
+if ! rpm -q oracle-epel-release-el9 >/dev/null 2>&1; then
+  dnf install -y oracle-epel-release-el9
+fi
+dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || true
+wait_for_dnf_lock
 dnf install -y fail2ban || log_warn "fail2ban installation failed"
 
 # Download Traefik
