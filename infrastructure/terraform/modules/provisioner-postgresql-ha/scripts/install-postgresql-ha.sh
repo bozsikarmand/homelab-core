@@ -159,12 +159,22 @@ initial-cluster-state: new
 EOF
 fi
 
-# etcd systemd override to use config file
-sudo mkdir -p /etc/systemd/system/etcd.service.d
-cat <<EOF | sudo tee /etc/systemd/system/etcd.service.d/override.conf >/dev/null
+# etcd systemd service (OLCNE etcd package only provides drop-ins, no base unit)
+cat <<EOF | sudo tee /etc/systemd/system/etcd.service >/dev/null
+[Unit]
+Description=etcd key-value store
+After=network.target
+
 [Service]
-ExecStart=
+Type=notify
+User=etcd
+Group=etcd
 ExecStart=/usr/bin/etcd --config-file /etc/etcd/etcd.conf.yml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
 EOF
 
 sudo systemctl daemon-reload
