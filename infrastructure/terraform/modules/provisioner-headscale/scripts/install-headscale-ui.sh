@@ -13,8 +13,44 @@ LOG_FILE="/var/log/headscale-ui-install.log"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
 log_info() { echo -e "${BLUE}[INFO]${NC} $(date '+%H:%M:%S') $*"; }
+log_warn() { echo -e "${YELLOW}[WARN]${NC} $(date '+%H:%M:%S') $*"; }
 log_success() { echo -e "${GREEN}[SUCCESS]${NC} $(date '+%H:%M:%S') $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $(date '+%H:%M:%S') $*" >&2; }
+
+YELLOW='\033[1;33m'
+
+wait_for_dnf_lock() {
+    local attempts=0
+    local max_attempts=60
+    while [[ $attempts -lt $max_attempts ]]; do
+        if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+           ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+           ! pgrep -x "dnf" >/dev/null 2>&1; then
+            return 0
+        fi
+        log_warn "DNF lock held, waiting... (${attempts}/${max_attempts})"
+        sleep 5
+        attempts=$((attempts + 1))
+    done
+    log_error "Timed out waiting for DNF lock"
+    return 1
+}
+
+dnf_install_with_lock_wait() {
+    local pkg="$1"
+    wait_for_dnf_lock
+    local attempts=0
+    local max_attempts=5
+    while [[ $attempts -lt $max_attempts ]]; do
+        if dnf install -y "$pkg"; then
+            return 0
+        fi
+        attempts=$((attempts + 1))
+        log_warn "Failed to install ${pkg} (attempt ${attempts}/${max_attempts})"
+        sleep 10
+    done
+    return 1
+}
 
 UI_VERSION="2024.01.13"
 
@@ -30,7 +66,7 @@ log_info "Installing Headscale UI v$UI_VERSION"
 # Install unzip if not present
 if ! command -v unzip &> /dev/null; then
     log_info "Installing unzip..."
-    dnf install -y unzip
+    dnf_install_with_lock_wait unzip
 fi
 
 # Create directory for UI
