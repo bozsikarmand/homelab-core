@@ -89,15 +89,24 @@ ensure_package haproxy
 ensure_package "postgresql${POSTGRES_VERSION}-server"
 ensure_package "postgresql${POSTGRES_VERSION}-contrib"
 
-# etcd is not in the default OL9 repos; enable the Oracle Cloud Native Environment repo
-if ! rpm -q oracle-olcne-release-el9 >/dev/null 2>&1; then
+# etcd is not in the default OL9 repos and OLCNE may require support;
+# install the upstream binary instead.
+install_etcd_binary() {
+  local version="3.5.15"
+  local arch="amd64"
+  local tmpdir
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  curl -fsSL "https://github.com/etcd-io/etcd/releases/download/v${version}/etcd-v${version}-linux-${arch}.tar.gz" \
+    -o "$tmpdir/etcd.tar.gz"
+  tar xzf "$tmpdir/etcd.tar.gz" -C "$tmpdir"
+  sudo cp "$tmpdir/etcd-v${version}-linux-${arch}/etcd" "$tmpdir/etcd-v${version}-linux-${arch}/etcdctl" /usr/local/bin/
+  sudo chmod +x /usr/local/bin/etcd /usr/local/bin/etcdctl
+}
+
+if ! command -v etcd >/dev/null 2>&1 || ! command -v etcdctl >/dev/null 2>&1; then
   wait_for_dnf_lock
-  sudo dnf install -y oracle-olcne-release-el9
-fi
-if ! rpm -q etcd >/dev/null 2>&1; then
-  wait_for_dnf_lock
-  sudo dnf config-manager --enable ol9_olcne18
-  sudo dnf install -y etcd
+  install_etcd_binary
 fi
 
 if ! command -v patroni >/dev/null 2>&1; then
@@ -152,12 +161,22 @@ initial-cluster-state: new
 EOF
 fi
 
-# etcd systemd override to use config file
-sudo mkdir -p /etc/systemd/system/etcd.service.d
-cat <<EOF | sudo tee /etc/systemd/system/etcd.service.d/override.conf >/dev/null
+# etcd systemd service
+cat <<EOF | sudo tee /etc/systemd/system/etcd.service >/dev/null
+[Unit]
+Description=etcd key-value store
+After=network.target
+
 [Service]
-ExecStart=
-ExecStart=/usr/bin/etcd --config-file /etc/etcd/etcd.conf.yml
+Type=notify
+User=etcd
+Group=etcd
+ExecStart=/usr/local/bin/etcd --config-file /etc/etcd/etcd.conf.yml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
 EOF
 
 sudo systemctl daemon-reload
