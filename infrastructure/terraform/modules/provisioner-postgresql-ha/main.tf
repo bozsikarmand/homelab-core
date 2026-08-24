@@ -89,18 +89,18 @@ resource "null_resource" "install_postgresql_ha" {
 
   provisioner "file" {
     content     = <<-EOF
-NODE_NAME=${base64encode(var.node_name)}
-NODE_INDEX=${base64encode(var.node_index)}
-SCOPE=${base64encode(local.scope)}
-ETCD_ENDPOINTS=${base64encode(local.etcd_endpoints)}
-SELF_IP=${base64encode(local.self_ip)}
-POSTGRES_VERSION=${base64encode(var.postgres_version)}
-POSTGRES_DATA_DIR=${base64encode(var.postgres_data_dir)}
-SUPERUSER_USERNAME=${base64encode(var.superuser_username)}
-REPL_USERNAME=${base64encode(var.repl_username)}
-ADMIN_USERNAME=${base64encode(var.admin_username)}
-ADMIN_DATABASE=${base64encode(var.admin_database)}
-LISTEN_ADDRESS=${base64encode(var.listen_address)}
+NODE_NAME=${var.node_name}
+NODE_INDEX=${var.node_index}
+SCOPE=${local.scope}
+ETCD_ENDPOINTS=${local.etcd_endpoints}
+SELF_IP=${local.self_ip}
+POSTGRES_VERSION=${var.postgres_version}
+POSTGRES_DATA_DIR=${var.postgres_data_dir}
+SUPERUSER_USERNAME=${var.superuser_username}
+REPL_USERNAME=${var.repl_username}
+ADMIN_USERNAME=${var.admin_username}
+ADMIN_DATABASE=${var.admin_database}
+LISTEN_ADDRESS=${var.listen_address}
 EXTRA_DATABASES_B64='${base64encode(jsonencode(nonsensitive(var.extra_databases)))}'
 EOF
     destination = "/tmp/postgresql-ha.env"
