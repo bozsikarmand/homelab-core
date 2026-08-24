@@ -31,9 +31,6 @@ locals {
       "openssl",
       "python3",
       "python3-pip",
-      "python3-psycopg2",
-      "postgresql16-server",
-      "postgresql16-contrib",
       "haproxy",
       "socat",
     ]
