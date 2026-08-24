@@ -9,7 +9,6 @@ terraform {
 
 locals {
   bastion_private_key = var.bastion_private_key_path != null ? file(var.bastion_private_key_path) : file(var.ssh_private_key_path)
-  is_bootstrap_node   = var.node_index == 0
 }
 
 # Wait for cloud-init to complete before running any provisioners
@@ -93,7 +92,6 @@ REPLICA_PORT=${var.replica_port}
 BUS_OFFSET=${var.cluster_bus_port_offset}
 REDIS_PASSWORD_B64='${base64encode(nonsensitive(var.redis_password))}'
 CLUSTER_NODES=${base64encode(jsonencode(var.cluster_nodes))}
-IS_BOOTSTRAP=${local.is_bootstrap_node ? "1" : "0"}
 EOF
     destination = "/tmp/redis-cluster.env"
   }

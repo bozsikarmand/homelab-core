@@ -17,7 +17,6 @@ REPLICA_PORT="${REPLICA_PORT:-$(printf '%s' 'NjM4MA==' | base64 -d)}"
 BUS_OFFSET="${BUS_OFFSET:-$(printf '%s' 'MTAwMDA=' | base64 -d)}"
 REDIS_PASSWORD_B64="${REDIS_PASSWORD_B64:-}"
 CLUSTER_NODES_B64="${CLUSTER_NODES:-}"
-IS_BOOTSTRAP="${IS_BOOTSTRAP:-$(printf '%s' 'MA==' | base64 -d)}"
 
 if [[ -z "$REDIS_PASSWORD_B64" || -z "$CLUSTER_NODES_B64" ]]; then
   echo "ERROR: REDIS_PASSWORD and CLUSTER_NODES are required" >&2
@@ -185,49 +184,5 @@ wait_for_redis() {
 
 wait_for_redis "$MASTER_PORT"
 wait_for_redis "$REPLICA_PORT"
-
-# Bootstrap the cluster from node 0
-if [[ "$IS_BOOTSTRAP" == "1" ]]; then
-  echo "Bootstrapping Redis Cluster from node ${NODE_NAME}..."
-
-  # Wait for all other nodes to be reachable
-  for node in $(echo "$CLUSTER_NODES" | jq -r '.[]'); do
-    if [[ "$node" == "$SELF_IP" ]]; then
-      continue
-    fi
-    for i in {1..60}; do
-      if redis-cli -h "$node" -p "$MASTER_PORT" -a "$REDIS_PASSWORD" ping 2>/dev/null | grep -q PONG; then
-        echo "Node $node master is reachable"
-        break
-      fi
-      sleep 2
-      if [[ "$i" -eq 60 ]]; then
-        echo "ERROR: Node $node master did not become reachable" >&2
-        exit 1
-      fi
-    done
-  done
-
-  # Build cluster create command: master on each node, then replica on each node
-  MASTER_NODES=()
-  REPLICA_NODES=()
-  for node in $(echo "$CLUSTER_NODES" | jq -r '.[]'); do
-    MASTER_NODES+=("${node}:${MASTER_PORT}")
-    REPLICA_NODES+=("${node}:${REPLICA_PORT}")
-  done
-
-  # Only create cluster if not already part of one
-  CLUSTER_INFO=$(redis-cli -h "$SELF_IP" -p "$MASTER_PORT" -a "$REDIS_PASSWORD" cluster info 2>/dev/null || true)
-  if echo "$CLUSTER_INFO" | grep -q "cluster_state:ok"; then
-    echo "Redis Cluster already formed and healthy"
-  else
-    echo "Creating Redis Cluster with ${#MASTER_NODES[@]} masters and ${#REPLICA_NODES[@]} replicas..."
-    yes yes | redis-cli --cluster create \
-      "${MASTER_NODES[@]}" \
-      "${REPLICA_NODES[@]}" \
-      --cluster-replicas 1 \
-      -a "$REDIS_PASSWORD"
-  fi
-fi
 
 echo "Redis Cluster node ${NODE_NAME} setup complete"
