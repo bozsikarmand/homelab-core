@@ -95,6 +95,7 @@ ensure_postgresql() {
   fi
 }
 ensure_postgresql
+ensure_package python3-psycopg2
 
 # etcd is not in the default OL9 repos; enable the Oracle Cloud Native Environment repo
 if ! rpm -q oracle-olcne-release-el9 >/dev/null 2>&1; then
