@@ -128,7 +128,7 @@ locals {
     # Run commands
     runcmd = [
       # Install EPEL based on OS type
-      var.os_type == "oracle" ? "dnf install -y oracle-epel-release-el9" : "dnf install -y epel-release",
+      var.os_type == "oracle" ? "dnf install -y oracle-epel-release-el9 && dnf config-manager --enable ol9_developer_EPEL" : "dnf install -y epel-release",
       "dnf install -y htop fail2ban fail2ban-firewalld",
 
       # Enable services
