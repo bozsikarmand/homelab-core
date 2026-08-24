@@ -31,6 +31,17 @@ SUPERUSER_PASSWORD=$(decode_b64 "$SUPERUSER_PASSWORD_B64")
 REPL_PASSWORD=$(decode_b64 "$REPL_PASSWORD_B64")
 ADMIN_PASSWORD=$(decode_b64 "$ADMIN_PASSWORD_B64")
 
+# Allow passwords to be supplied as CLI arguments (overrides env/file values)
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --superuser-password) SUPERUSER_PASSWORD="$2"; shift 2 ;;
+    --repl-password)      REPL_PASSWORD="$2";      shift 2 ;;
+    --admin-password)     ADMIN_PASSWORD="$2";     shift 2 ;;
+    --extra-databases-b64) EXTRA_DATABASES_B64="$2"; shift 2 ;;
+    *) echo "ERROR: Unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
+
 if [[ -z "$SUPERUSER_PASSWORD" || -z "$REPL_PASSWORD" || -z "$ADMIN_PASSWORD" ]]; then
   echo "ERROR: SUPERUSER_PASSWORD, REPL_PASSWORD and ADMIN_PASSWORD are required" >&2
   exit 1

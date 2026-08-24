@@ -74,11 +74,8 @@ SELF_IP=${base64encode(local.self_ip)}
 POSTGRES_VERSION=${base64encode(var.postgres_version)}
 POSTGRES_DATA_DIR=${base64encode(var.postgres_data_dir)}
 SUPERUSER_USERNAME=${base64encode(var.superuser_username)}
-SUPERUSER_PASSWORD_B64='${base64encode(nonsensitive(var.superuser_password))}'
 REPL_USERNAME=${base64encode(var.repl_username)}
-REPL_PASSWORD_B64='${base64encode(nonsensitive(var.repl_password))}'
 ADMIN_USERNAME=${base64encode(var.admin_username)}
-ADMIN_PASSWORD_B64='${base64encode(nonsensitive(var.admin_password))}'
 ADMIN_DATABASE=${base64encode(var.admin_database)}
 LISTEN_ADDRESS=${base64encode(var.listen_address)}
 EXTRA_DATABASES_B64='${base64encode(jsonencode(nonsensitive(var.extra_databases)))}'
@@ -88,7 +85,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/postgresql-ha.env; set +a; sudo /opt/install/scripts/install-postgresql-ha.sh; rc=$?; rm -f /tmp/postgresql-ha.env; exit $rc",
+      "set -a; . /tmp/postgresql-ha.env; set +a; sudo /opt/install/scripts/install-postgresql-ha.sh --superuser-password '${nonsensitive(var.superuser_password)}' --repl-password '${nonsensitive(var.repl_password)}' --admin-password '${nonsensitive(var.admin_password)}'; rc=$?; rm -f /tmp/postgresql-ha.env; exit $rc",
     ]
   }
 }
