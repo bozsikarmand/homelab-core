@@ -78,6 +78,7 @@ services:
   step-ca:
     image: docker.io/smallstep/step-ca:0.30.2
     container_name: step-ca
+    user: "0"
     environment:
       - DOCKER_STEPCA_INIT_NAME=Homelab-Root-CA
       - DOCKER_STEPCA_INIT_DNS_NAMES=step-ca.${DOMAIN},localhost
