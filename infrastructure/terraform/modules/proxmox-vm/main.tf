@@ -36,7 +36,7 @@ locals {
 resource "proxmox_download_file" "cloud_image" {
   count = var.clone_template == null ? 1 : 0
 
-  content_type = "iso"
+  content_type = "import"
   datastore_id = var.cloud_image_datastore
   node_name    = var.target_node
   url          = local.cloud_image_url
@@ -117,7 +117,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
     iothread     = var.disk_iothread
 
     # Use cloud image if not cloning
-    file_id = var.clone_template == null ? proxmox_download_file.cloud_image[0].id : null
+    import_from = var.clone_template == null ? proxmox_download_file.cloud_image[0].id : null
   }
 
   # Data disk (optional)

@@ -158,7 +158,7 @@ variable "disk_type" {
 variable "disk_ssd" {
   description = "Enable SSD emulation"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "disk_discard" {
