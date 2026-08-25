@@ -124,8 +124,7 @@ webserver=yes
 webserver-address=0.0.0.0
 webserver-port=8081
 webserver-allow-from=0.0.0.0/0
-master=yes
-slave=no
+primary=yes
 EOF
 chmod 640 /etc/pdns/pdns.conf
 chown root:pdns /etc/pdns/pdns.conf
