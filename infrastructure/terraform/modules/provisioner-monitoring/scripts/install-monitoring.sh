@@ -129,7 +129,7 @@ services:
     restart: unless-stopped
 
   loki:
-    image: docker.io/grafana/loki:2.9
+    image: docker.io/grafana/loki:2.9.17
     container_name: loki
     command: ["-config.file=/etc/loki/loki.yml"]
     ports:
@@ -183,7 +183,7 @@ sudo loginctl enable-linger deploy 2>/dev/null || true
 DEPLOY_UID=$(id -u deploy)
 
 # Pre-pull images so podman-compose does not hang on a slow/intermittent pull.
-for image in docker.io/victoriametrics/victoria-metrics:latest docker.io/grafana/loki:2.9 docker.io/grafana/grafana:latest; do
+for image in docker.io/victoriametrics/victoria-metrics:latest docker.io/grafana/loki:2.9.17 docker.io/grafana/grafana:latest; do
   echo "Pulling ${image}..."
   sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman pull --retry 5 "$image"
 done
