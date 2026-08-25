@@ -67,7 +67,7 @@ ensure_podman_compose() {
 }
 
 STEP_PATH="/opt/step-ca"
-mkdir -p "${STEP_PATH}/certs" "${STEP_PATH}/secrets" "${STEP_PATH}/db"
+mkdir -p "${STEP_PATH}/certs" "${STEP_PATH}/secrets" "${STEP_PATH}/db" "${STEP_PATH}/config"
 chown -R deploy:deploy "${STEP_PATH}"
 
 # Install step-cli and step-ca via podman for isolation.
@@ -78,7 +78,7 @@ services:
   step-ca:
     image: docker.io/smallstep/step-ca:0.30.2
     container_name: step-ca
-    user: "0"
+    userns_mode: keep-id
     environment:
       - DOCKER_STEPCA_INIT_NAME=Homelab-Root-CA
       - DOCKER_STEPCA_INIT_DNS_NAMES=step-ca.${DOMAIN},localhost
