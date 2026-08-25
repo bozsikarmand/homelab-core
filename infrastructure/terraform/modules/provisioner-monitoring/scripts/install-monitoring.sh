@@ -61,7 +61,7 @@ ensure_podman_compose() {
   fi
 }
 
-mkdir -p /opt/monitoring/{victoriametrics,loki,grafana/{data,provisioning/datasources,provisioning/dashboards}}
+mkdir -p /opt/monitoring/{victoriametrics,loki,grafana/provisioning/datasources,grafana/provisioning/dashboards}
 chown -R deploy:deploy /opt/monitoring
 
 # Grafana datasource provisioning
@@ -117,7 +117,6 @@ services:
   victoriametrics:
     image: docker.io/victoriametrics/victoria-metrics:latest
     container_name: victoriametrics
-    user: "0"
     command:
       - "--promscrape.config=/etc/victoriametrics/scrape.yml"
       - "--retentionPeriod=30d"
@@ -125,26 +124,24 @@ services:
     ports:
       - "8428:8428"
     volumes:
-      - /opt/monitoring/victoriametrics:/victoria-metrics-data:Z
+      - victoriametrics-data:/victoria-metrics-data
       - /opt/monitoring/victoriametrics/scrape.yml:/etc/victoriametrics/scrape.yml:ro,Z
     restart: unless-stopped
 
   loki:
     image: docker.io/grafana/loki:2.9.17
     container_name: loki
-    user: "0"
     command: ["-config.file=/etc/loki/loki.yml"]
     ports:
       - "3100:3100"
     volumes:
       - /opt/monitoring/loki/loki.yml:/etc/loki/loki.yml:ro,Z
-      - /opt/monitoring/loki/data:/loki:Z
+      - loki-data:/loki
     restart: unless-stopped
 
   grafana:
     image: docker.io/grafana/grafana:latest
     container_name: grafana
-    user: "0"
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
@@ -152,12 +149,17 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      - /opt/monitoring/grafana/data:/var/lib/grafana:Z
+      - grafana-data:/var/lib/grafana
       - /opt/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro,Z
     depends_on:
       - victoriametrics
       - loki
     restart: unless-stopped
+
+volumes:
+  victoriametrics-data:
+  loki-data:
+  grafana-data:
 EOF
 chown deploy:deploy /opt/monitoring/podman-compose.yml
 
