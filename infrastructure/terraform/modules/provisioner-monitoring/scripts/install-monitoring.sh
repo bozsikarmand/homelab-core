@@ -117,6 +117,7 @@ services:
   victoriametrics:
     image: docker.io/victoriametrics/victoria-metrics:latest
     container_name: victoriametrics
+    user: "0"
     command:
       - "--promscrape.config=/etc/victoriametrics/scrape.yml"
       - "--retentionPeriod=30d"
@@ -131,6 +132,7 @@ services:
   loki:
     image: docker.io/grafana/loki:2.9.17
     container_name: loki
+    user: "0"
     command: ["-config.file=/etc/loki/loki.yml"]
     ports:
       - "3100:3100"
@@ -142,6 +144,7 @@ services:
   grafana:
     image: docker.io/grafana/grafana:latest
     container_name: grafana
+    user: "0"
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
