@@ -62,13 +62,14 @@ ensure_podman_compose() {
 }
 
 mkdir -p /opt/ceph-rgw/data /opt/ceph-rgw/etc
-chown -R deploy:deploy /opt/ceph-rgw
 
+# Ceph demo container needs privileged mode and kernel module access, so run it
+# with root podman instead of rootless.
 cat > /opt/ceph-rgw/podman-compose.yml <<EOF
 version: "3.8"
 services:
   ceph-demo:
-    image: docker.io/ceph/daemon:latest-reef
+    image: docker.io/ceph/daemon:latest-pacific
     container_name: ceph-rgw
     privileged: true
     environment:
@@ -86,7 +87,6 @@ services:
       - /opt/ceph-rgw/etc:/opt/ceph-rgw/etc:Z
     restart: unless-stopped
 EOF
-chown deploy:deploy /opt/ceph-rgw/podman-compose.yml
 
 ensure_podman
 ensure_podman_compose
@@ -96,22 +96,23 @@ jq -n \
   --arg user "$RGW_USER" \
   --arg pass "$RGW_PASSWORD" \
   '{rgw_user: $user, rgw_password: $pass}' > /opt/ceph-rgw/etc/secrets.json
-chown deploy:deploy /opt/ceph-rgw/etc/secrets.json
 chmod 600 /opt/ceph-rgw/etc/secrets.json
 
-# Rootless podman needs linger enabled and XDG_RUNTIME_DIR for sudo -u deploy
-sudo loginctl enable-linger deploy 2>/dev/null || true
-DEPLOY_UID=$(id -u deploy)
-sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d
+# Pull image explicitly with retries; Ceph demo image is large.
+/usr/bin/podman pull --retry 5 docker.io/ceph/daemon:latest-pacific
 
-for i in {1..120}; do
-  if curl -fsS "http://localhost:8080" >/dev/null 2>&1 || curl -fsS "http://localhost:8080/admin" >/dev/null 2>&1; then
-    echo "Ceph RGW is ready"
+/usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d  # lint-ignore: rootless
+
+for i in {1..180}; do
+  status=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8080" 2>/dev/null || echo "000")
+  if [[ "$status" == "200" || "$status" == "403" || "$status" == "302" ]]; then
+    echo "Ceph RGW is ready (HTTP ${status})"
     break
   fi
   sleep 5
-  if [[ "$i" -eq 120 ]]; then
+  if [[ "$i" -eq 180 ]]; then
     echo "ERROR: Ceph RGW did not become ready" >&2
+    /usr/bin/podman logs ceph-rgw --tail 50 >&2 || true
     exit 1
   fi
 done

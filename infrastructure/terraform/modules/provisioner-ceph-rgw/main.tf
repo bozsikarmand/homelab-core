@@ -75,7 +75,7 @@ resource "null_resource" "install_ceph_rgw" {
     user        = var.ssh_user
     private_key = file(var.ssh_private_key_path)
     port        = var.ssh_port
-    timeout     = "30m"
+    timeout     = "60m"
 
     bastion_host        = var.bastion_host
     bastion_user        = var.bastion_user

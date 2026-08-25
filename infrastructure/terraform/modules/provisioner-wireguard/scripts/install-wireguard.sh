@@ -58,14 +58,18 @@ SERVER_PUBLIC_KEY=$(echo "$SERVER_PRIVATE_KEY" | wg pubkey)
 mkdir -p /etc/wireguard
 chmod 700 /etc/wireguard
 
+# Detect the default outbound interface (Proxmox cloud images may use ens18 instead of eth0)
+DEFAULT_IF=$(ip route show default | awk '/default/ {print $5; exit}')
+[[ -z "$DEFAULT_IF" ]] && DEFAULT_IF="eth0"
+
 # Build server config
 cat > /etc/wireguard/wg0.conf <<EOF
 [Interface]
 PrivateKey = ${SERVER_PRIVATE_KEY}
 Address = ${SERVER_IP}/${VPN_SUBNET#*/}
 ListenPort = ${LISTEN_PORT}
-PostUp = iptables -A FORWARD -i wg0 -j ACCEPT; iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE; ip6tables -A FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -A POSTROUTING -o eth0 -j MASQUERADE
-PostDown = iptables -D FORWARD -i wg0 -j ACCEPT; iptables -t nat -D POSTROUTING -o eth0 -j MASQUERADE; ip6tables -D FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -D POSTROUTING -o eth0 -j MASQUERADE
+PostUp = iptables -A FORWARD -i wg0 -j ACCEPT; iptables -t nat -A POSTROUTING -o ${DEFAULT_IF} -j MASQUERADE; ip6tables -A FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -A POSTROUTING -o ${DEFAULT_IF} -j MASQUERADE
+PostDown = iptables -D FORWARD -i wg0 -j ACCEPT; iptables -t nat -D POSTROUTING -o ${DEFAULT_IF} -j MASQUERADE; ip6tables -D FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -D POSTROUTING -o ${DEFAULT_IF} -j MASQUERADE
 EOF
 
 # Generate peer configs

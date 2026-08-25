@@ -330,14 +330,18 @@ systemctl enable traefik
 log_info "Starting Traefik..."
 systemctl start traefik
 
-sleep 3
-if systemctl is-active --quiet traefik; then
-    log_success "Traefik is running"
-    touch "$IDEMPOTENCY_MARKER"
-else
-    log_error "Traefik failed to start"
-    journalctl -u traefik -n 50
-    exit 1
-fi
+for i in $(seq 1 30); do
+    if systemctl is-active --quiet traefik; then
+        log_success "Traefik is running"
+        touch "$IDEMPOTENCY_MARKER"
+        break
+    fi
+    sleep 2
+    if [[ $i -eq 30 ]]; then
+        log_error "Traefik failed to start"
+        journalctl -u traefik -n 50
+        exit 1
+    fi
+done
 
 log_success "Traefik v$TRAEFIK_VERSION installation complete!"

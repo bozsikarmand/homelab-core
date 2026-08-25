@@ -136,20 +136,22 @@ if [[ -n "$DB_HOST" ]]; then
 fi
 
 # Create .env file
-cat > /opt/keycloak/.env << EOF
-KEYCLOAK_VERSION=${VERSION}
-KEYCLOAK_ADMIN=${ADMIN_USER}
-KEYCLOAK_ADMIN_PASSWORD=${ADMIN_PASSWORD}
-KC_HOSTNAME=${DOMAIN}
-KC_PROXY_HEADERS=xforwarded
-KC_HTTP_ENABLED=true
-KC_HEALTH_ENABLED=true
-POSTGRES_USER=${DB_USERNAME}
-POSTGRES_PASSWORD=${DB_PASSWORD}
-POSTGRES_DB=${DB_NAME}
-POSTGRES_HOST=${DB_HOST}
-POSTGRES_PORT=${DB_PORT}
-EOF
+{
+  echo "KEYCLOAK_VERSION=${VERSION}"
+  echo "KEYCLOAK_ADMIN=${ADMIN_USER}"
+  echo "KEYCLOAK_ADMIN_PASSWORD=${ADMIN_PASSWORD}"
+  echo "KC_HOSTNAME=${DOMAIN}"
+  echo "KC_PROXY_HEADERS=xforwarded"
+  echo "KC_HTTP_ENABLED=true"
+  echo "KC_HEALTH_ENABLED=true"
+  echo "POSTGRES_USER=${DB_USERNAME}"
+  echo "POSTGRES_PASSWORD=${DB_PASSWORD}"
+  echo "POSTGRES_DB=${DB_NAME}"
+  if [[ -n "$DB_HOST" ]]; then
+    echo "POSTGRES_HOST=${DB_HOST}"
+    echo "POSTGRES_PORT=${DB_PORT}"
+  fi
+} > /opt/keycloak/.env
 chown deploy:deploy /opt/keycloak/.env || true
 chmod 600 /opt/keycloak/.env || true
 

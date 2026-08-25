@@ -144,7 +144,7 @@ resource "null_resource" "start_keycloak" {
   provisioner "remote-exec" {
     inline = [
       "export XDG_RUNTIME_DIR=/run/user/$(id -u deploy)",
-      "if grep -q '^POSTGRES_HOST=' /opt/keycloak/.env && grep -v '^POSTGRES_HOST=$' /opt/keycloak/.env >/dev/null; then",
+      "if grep -qE '^POSTGRES_HOST=[^[:space:]]+$' /opt/keycloak/.env; then",
       "  echo 'Using external PostgreSQL; skipping local postgres startup'",
       "else",
       "  cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d postgres",
@@ -157,8 +157,12 @@ resource "null_resource" "start_keycloak" {
       "  done",
       "fi",
       "cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d keycloak",
-      "echo 'Waiting for Keycloak to start...'",
-      "sleep 30",
+      "echo 'Waiting for Keycloak to become healthy...'",
+      "for i in $(seq 1 60); do",
+      "  if curl -fsS --max-time 5 http://localhost:9000/health/ready >/dev/null 2>&1; then echo 'Keycloak is healthy'; break; fi",
+      "  sleep 2",
+      "  if [[ $i -eq 60 ]]; then echo 'ERROR: Keycloak did not become healthy' >&2; /usr/bin/podman logs keycloak --tail 50 >&2; exit 1; fi",
+      "done",
       "/usr/bin/podman ps",
       "echo 'Keycloak started successfully'",
     ]

@@ -76,7 +76,7 @@ cat > "${STEP_PATH}/podman-compose.yml" <<EOF
 version: "3.8"
 services:
   step-ca:
-    image: docker.io/smallstep/step-ca:latest
+    image: docker.io/smallstep/step-ca:0.30.2
     container_name: step-ca
     environment:
       - DOCKER_STEPCA_INIT_NAME=Homelab-Root-CA
@@ -111,13 +111,13 @@ sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman-compose
 log_info() { echo "[INFO] $*"; }
 
 log_info "Waiting for Step-CA to become healthy..."
-for i in {1..60}; do
+for i in {1..120}; do
   if curl -fsS --cacert "${STEP_PATH}/certs/root_ca.crt" "https://localhost:8443/health" >/dev/null 2>&1; then
     log_info "Step-CA is healthy"
     break
   fi
   sleep 2
-  if [[ "$i" -eq 60 ]]; then
+  if [[ "$i" -eq 120 ]]; then
     echo "ERROR: Step-CA did not become healthy" >&2
     exit 1
   fi

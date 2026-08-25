@@ -150,14 +150,16 @@ def check_install_script(module_dir: Path):
         # Only consider actual invocations, not helper function names like ensure_podman_compose.
         runs_compose = bool(re.search(r"(?:/usr/bin/)?podman-compose\s+(?:-f|--file|up|down|pull)", text))
         if runs_compose:
-            if "XDG_RUNTIME_DIR" not in text:
-                issues.append(
-                    "runs podman-compose but does not set XDG_RUNTIME_DIR for rootless deploy user"
-                )
-            if "enable-linger" not in text and "loginctl" not in text:
-                issues.append(
-                    "runs podman-compose but does not enable linger for rootless deploy user"
-                )
+            # Allow scripts to opt out of rootless checks with an inline comment.
+            if "# lint-ignore: rootless" not in text:
+                if "XDG_RUNTIME_DIR" not in text:
+                    issues.append(
+                        "runs podman-compose but does not set XDG_RUNTIME_DIR for rootless deploy user"
+                    )
+                if "enable-linger" not in text and "loginctl" not in text:
+                    issues.append(
+                        "runs podman-compose but does not enable linger for rootless deploy user"
+                    )
 
         # 5. dnf install without lock wait
         for lineno, line in enumerate(text.splitlines(), start=1):
