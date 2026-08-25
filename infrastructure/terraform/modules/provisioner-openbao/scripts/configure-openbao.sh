@@ -358,6 +358,12 @@ ROLE_ID=$(curl $CURL_OPTS "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/role
 SECRET_ID=$(curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}/secret-id" \
   -H "X-Vault-Token: ${BAO_TOKEN}" | jq -r '.data.secret_id')
 
+# Validate credentials before saving
+if [[ -z "$ROLE_ID" || "$ROLE_ID" == "null" || -z "$SECRET_ID" || "$SECRET_ID" == "null" ]]; then
+  echo "ERROR: Failed to obtain valid AppRole credentials (role_id='${ROLE_ID}', secret_id='${SECRET_ID}')" >&2
+  exit 1
+fi
+
 # Save AppRole credentials
 jq -n \
   --arg role_id "$ROLE_ID" \
