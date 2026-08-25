@@ -96,7 +96,7 @@ for i in {1..60}; do
 done
 
 # Initialise schema if not already present
-SCHEMA_EXISTS=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -tc "SELECT 1 FROM information_schema.tables WHERE table_name='domains';" 2>/dev/null | xargs || true)
+SCHEMA_EXISTS=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -tc "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='domains';" 2>/dev/null | xargs || true)
 if [[ "$SCHEMA_EXISTS" != "1" ]]; then
   echo "Initialising PowerDNS schema..."
   SCHEMA_FILE="/usr/share/doc/pdns-backend-postgresql/schema.pgsql.sql"
