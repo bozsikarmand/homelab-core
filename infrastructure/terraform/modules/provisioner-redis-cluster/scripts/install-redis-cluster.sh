@@ -84,6 +84,7 @@ REPLICA_BUS_PORT=$((REPLICA_PORT + BUS_OFFSET))
 
 mkdir -p /opt/redis/config /opt/redis/data/master /opt/redis/data/replica
 chown -R deploy:deploy /opt/redis
+chmod -R 777 /opt/redis/data
 
 write_redis_conf() {
   local port="$1"
