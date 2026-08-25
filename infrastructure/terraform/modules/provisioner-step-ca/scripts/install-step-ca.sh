@@ -112,7 +112,7 @@ log_info() { echo "[INFO] $*"; }
 
 log_info "Waiting for Step-CA to become healthy..."
 for i in {1..120}; do
-  if curl -fsS --cacert "${STEP_PATH}/certs/root_ca.crt" "https://localhost:8443/health" >/dev/null 2>&1; then
+  if curl -fsS --cacert "${STEP_PATH}/certs/root_ca.crt" "https://localhost:9000/health" >/dev/null 2>&1; then
     log_info "Step-CA is healthy"
     break
   fi
