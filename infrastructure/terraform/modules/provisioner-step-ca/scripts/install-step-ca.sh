@@ -88,20 +88,16 @@ services:
       - "8443:8443"
       - "9000:9000"
     volumes:
-      - ${STEP_PATH}/certs:/home/step/.step/certs:Z
-      - ${STEP_PATH}/secrets:/home/step/.step/secrets:Z
-      - ${STEP_PATH}/db:/home/step/.step/db:Z
+      - ${STEP_PATH}/certs:/home/step/certs:Z
+      - ${STEP_PATH}/secrets:/home/step/secrets:Z
+      - ${STEP_PATH}/db:/home/step/db:Z
+      - ${STEP_PATH}/config:/home/step/config:Z
     restart: unless-stopped
 EOF
-chown deploy:deploy "${STEP_PATH}/podman-compose.yml"
 
 ensure_podman
 ensure_podman_compose
 
-# Pre-create the password file so step-ca can read it
-printf '%s' "$CA_PASSWORD" > "${STEP_PATH}/secrets/password"
-chown deploy:deploy "${STEP_PATH}/secrets/password"
-chmod 600 "${STEP_PATH}/secrets/password"
 
 # Rootless podman needs linger enabled and XDG_RUNTIME_DIR for sudo -u deploy
 sudo loginctl enable-linger deploy 2>/dev/null || true
