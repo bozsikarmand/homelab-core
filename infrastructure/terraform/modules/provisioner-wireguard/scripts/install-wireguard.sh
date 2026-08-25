@@ -52,6 +52,20 @@ ensure_package() {
 
 ensure_package wireguard-tools
 
+# Make sure the WireGuard kernel module is available (UEK cloud images ship
+# only the core module set by default).
+if ! modprobe wireguard >/dev/null 2>&1; then
+  if uname -r | grep -q 'uek'; then
+    ensure_package "kernel-uek-modules-$(uname -r)"
+  else
+    ensure_package "kernel-modules-extra"
+  fi
+  modprobe wireguard || {
+    echo "ERROR: Failed to load wireguard kernel module" >&2
+    exit 1
+  }
+fi
+
 SERVER_PRIVATE_KEY=$(wg genkey)
 SERVER_PUBLIC_KEY=$(echo "$SERVER_PRIVATE_KEY" | wg pubkey)
 
