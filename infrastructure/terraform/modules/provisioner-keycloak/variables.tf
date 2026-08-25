@@ -108,7 +108,7 @@ variable "orchestrator_url" {
 variable "keycloak_version" {
   description = "Keycloak version"
   type        = string
-  default     = "26.0"
+  default     = "26.7.2"
   validation {
     condition     = var.keycloak_version == null || var.keycloak_version == "" || can(regex("^[a-zA-Z0-9_.-]+$", var.keycloak_version))
     error_message = "keycloak_version must be a valid image version tag (alphanumeric, ., _, -)."

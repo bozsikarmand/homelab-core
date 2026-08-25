@@ -22,9 +22,10 @@ ARGOCD_ADMIN_PASSWORD=$(printf '%s' "$ARGOCD_ADMIN_PASSWORD_B64" | base64 -d 2>/
 }
 
 # Install k3s if not present
+K3S_VERSION="v1.36.3+k3s1"
 if [[ ! -x /usr/local/bin/k3s ]]; then
-  echo "Installing k3s..."
-  curl -fsSL https://get.k3s.io | INSTALL_K3S_EXEC="server --disable traefik --node-name argocd" sh -
+  echo "Installing k3s ${K3S_VERSION}..."
+  curl -fsSL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" INSTALL_K3S_EXEC="server --disable traefik" sh -
 fi
 
 # Wait for k3s
@@ -45,24 +46,27 @@ for i in {1..60}; do
 done
 
 # Install ArgoCD
+ARGOCD_VERSION="v3.5.1"
 if ! kubectl get namespace argocd >/dev/null 2>&1; then
-  echo "Installing ArgoCD..."
+  echo "Installing ArgoCD ${ARGOCD_VERSION}..."
   kubectl create namespace argocd
-  kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+  kubectl apply -n argocd -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 fi
 
 # Patch ArgoCD server to NodePort
 kubectl patch svc argocd-server -n argocd -p '{"spec": {"type": "NodePort", "ports": [{"name": "http", "port": 80, "targetPort": 8080, "nodePort": 30080}, {"name": "https", "port": 443, "targetPort": 8080, "nodePort": 30443}]}}' || true
 
-# Wait for ArgoCD
-for i in {1..60}; do
-  if kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-server -o jsonpath='{.items[0].status.phase}' 2>/dev/null | grep -q Running; then
-    echo "ArgoCD server is running"
+# Wait for all ArgoCD core pods to be Ready
+for i in {1..120}; do
+  not_ready=$(kubectl get pods -n argocd --no-headers 2>/dev/null | awk '{print $2}' | grep -vE '^([0-9]+)/\1$' | wc -l)
+  if [[ "$not_ready" -eq 0 && -n $(kubectl get pods -n argocd --no-headers 2>/dev/null) ]]; then
+    echo "ArgoCD core pods are ready"
     break
   fi
   sleep 5
-  if [[ "$i" -eq 60 ]]; then
+  if [[ "$i" -eq 120 ]]; then
     echo "ERROR: ArgoCD did not become ready" >&2
+    kubectl get pods -n argocd >&2 || true
     exit 1
   fi
 done
@@ -73,6 +77,9 @@ kubectl patch secret argocd-initial-admin-secret -n argocd -p "{\"stringData\":{
 # Allow insecure mode for NodePort HTTP
 kubectl patch configmap argocd-cmd-params-cm -n argocd -p '{"data": {"server.insecure": "true"}}' || true
 kubectl rollout restart deployment argocd-server -n argocd || true
+
+# Wait for the rollout to complete before returning
+kubectl rollout status deployment argocd-server -n argocd --timeout=300s || true
 
 echo "ArgoCD installation complete"
 echo "  HTTP NodePort:  http://<vm-ip>:30080"

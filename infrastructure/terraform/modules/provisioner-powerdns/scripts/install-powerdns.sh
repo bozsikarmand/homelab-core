@@ -133,7 +133,8 @@ chown root:pdns /etc/pdns/pdns.conf
 # SELinux allow pdns to bind port 53
 setsebool -P pdns_can_network_connect 1 2>/dev/null || true
 
-systemctl enable --now pdns
+systemctl enable pdns
+systemctl restart pdns
 
 for i in {1..30}; do
   if curl -fsS -H "X-API-Key: ${API_KEY}" "http://localhost:8081/api/v1/servers/localhost" >/dev/null 2>&1; then
