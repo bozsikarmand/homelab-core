@@ -20,7 +20,7 @@ locals {
   cloud_image_checksum = var.clone_template == null ? var.cloud_image_checksums[var.os_type][var.os_version] : null
 
   # Generate filename from URL - change .qcow2 to .img for Proxmox compatibility
-  cloud_image_filename = local.cloud_image_url != null ? replace(basename(local.cloud_image_url), ".qcow2", ".img") : null
+  cloud_image_filename = local.cloud_image_url != null ? replace(replace(basename(local.cloud_image_url), ".qcow2", ".raw"), ".img", ".raw") : null
 
   # Data disk storage pool defaults to main storage pool
   data_disk_storage = var.data_disk_storage_pool != null ? var.data_disk_storage_pool : var.storage_pool
