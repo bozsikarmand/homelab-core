@@ -102,10 +102,13 @@ kubectl patch svc argocd-server -n argocd -p '{"spec": {"type": "NodePort", "por
 
 # Wait for all ArgoCD core pods to be Ready
 for i in {1..120}; do
-  not_ready=$(kubectl get pods -n argocd --no-headers 2>/dev/null | awk '{print $2}' | grep -vE '^([0-9]+)/\1$' | wc -l)
-  if [[ "$not_ready" -eq 0 && -n $(kubectl get pods -n argocd --no-headers 2>/dev/null) ]]; then
-    echo "ArgoCD core pods are ready"
-    break
+  pod_status=$(kubectl get pods -n argocd --no-headers 2>/dev/null || true)
+  if [[ -n "$pod_status" ]]; then
+    not_ready=$(echo "$pod_status" | awk '{print $2}' | { grep -vE '^([0-9]+)/\1$' || true; } | wc -l)
+    if [[ "$not_ready" -eq 0 ]]; then
+      echo "ArgoCD core pods are ready"
+      break
+    fi
   fi
   sleep 5
   if [[ "$i" -eq 120 ]]; then
