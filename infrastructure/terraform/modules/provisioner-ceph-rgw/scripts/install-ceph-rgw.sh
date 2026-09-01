@@ -80,6 +80,7 @@ services:
       - CEPH_DEMO_UID=${RGW_USER}
       - CEPH_DEMO_ACCESS_KEY=${RGW_USER}
       - CEPH_DEMO_SECRET_KEY=${RGW_PASSWORD}
+      - RGW_NAME=rgw.armands.dev
     ports:
       - "8080:8080"
       - "8443:8443"
