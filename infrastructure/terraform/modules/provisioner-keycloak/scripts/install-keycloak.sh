@@ -254,4 +254,28 @@ ensure_podman_compose
 # Enable linger for the deploy user so rootless podman works without an active login session
 sudo loginctl enable-linger deploy 2>/dev/null || true
 
+# Enable auto-start after host reboot via a systemd user unit
+DEPLOY_UID=$(id -u deploy)
+mkdir -p /home/deploy/.config/systemd/user
+cat > /home/deploy/.config/systemd/user/keycloak-compose.service <<EOF
+[Unit]
+Description=Keycloak podman-compose
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+WorkingDirectory=/opt/keycloak
+ExecStart=/usr/bin/podman-compose --env-file /opt/keycloak/.env -f /opt/keycloak/podman-compose.yml up -d
+ExecStop=/usr/bin/podman-compose --env-file /opt/keycloak/.env -f /opt/keycloak/podman-compose.yml down
+
+[Install]
+WantedBy=default.target
+EOF
+chown -R deploy:deploy /home/deploy/.config/systemd/user
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user daemon-reload
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user enable keycloak-compose.service
+
 sudo touch "$IDEMPOTENCY_MARKER"

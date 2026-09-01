@@ -120,6 +120,28 @@ for i in {1..120}; do
   fi
 done
 
+# Enable auto-start after host reboot via a systemd user unit
+mkdir -p /home/deploy/.config/systemd/user
+cat > /home/deploy/.config/systemd/user/step-ca-compose.service <<EOF
+[Unit]
+Description=Step-CA podman-compose
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+ExecStart=/usr/bin/podman-compose -f ${STEP_PATH}/podman-compose.yml up -d
+ExecStop=/usr/bin/podman-compose -f ${STEP_PATH}/podman-compose.yml down
+
+[Install]
+WantedBy=default.target
+EOF
+chown -R deploy:deploy /home/deploy/.config/systemd/user
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user daemon-reload
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user enable step-ca-compose.service
+
 # Print fingerprint
 FINGERPRINT=$(openssl x509 -in "${STEP_PATH}/certs/root_ca.crt" -noout -sha256 -fingerprint 2>/dev/null | sed 's/SHA256 Fingerprint=//' | tr -d ':') || true
 echo "Step-CA root CA fingerprint: ${FINGERPRINT:-unknown}"
