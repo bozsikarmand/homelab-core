@@ -9,6 +9,9 @@ if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
   set +a
 fi
 
+# Ensure k3s/kubectl binaries are found in non-interactive remote-exec shells
+export PATH="/usr/local/bin:${PATH}"
+
 ARGOCD_ADMIN_PASSWORD_B64="${ARGOCD_ADMIN_PASSWORD_B64:-}"
 
 if [[ -z "$ARGOCD_ADMIN_PASSWORD_B64" ]]; then
