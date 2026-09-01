@@ -48,11 +48,24 @@ nf_conntrack_netlink
 nf_nat
 EOF
 
+# Oracle Linux 9 UEK does not ship several iptables matches that k3s kube-proxy
+# requires (e.g. nfacct). Install the Red Hat Compatible Kernel and reboot once
+# if the multiport match is not available.
+if ! sudo modprobe xt_multiport 2>/dev/null; then
+  echo "RHCK kernel required for k3s iptables mode; installing and rebooting..."
+  sudo dnf install -y kernel
+  sudo grub2-set-default 0
+  sudo grub2-mkconfig -o /boot/grub2/grub.cfg
+  echo "Rebooting to activate RHCK kernel. Re-run terraform apply after the VM is back."
+  sudo reboot
+  exit 0
+fi
+
 # Install k3s if not present
 K3S_VERSION="v1.36.3+k3s1"
 if [[ ! -x /usr/local/bin/k3s ]]; then
   echo "Installing k3s ${K3S_VERSION}..."
-  curl -fsSL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" INSTALL_K3S_EXEC="server --disable traefik" K3S_KUBECONFIG_MODE=644 sh -
+  curl -fsSL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" INSTALL_K3S_EXEC="server --disable traefik --disable-network-policy" K3S_KUBECONFIG_MODE=644 sh -
 fi
 
 # Ensure the kubeconfig is readable by the deploy user after restarts
@@ -80,7 +93,8 @@ ARGOCD_VERSION="v3.5.1"
 if ! kubectl get namespace argocd >/dev/null 2>&1; then
   echo "Installing ArgoCD ${ARGOCD_VERSION}..."
   kubectl create namespace argocd
-  kubectl apply -n argocd -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
+  # Server-side apply avoids "metadata.annotations: Too long" errors on CRDs
+  kubectl apply --server-side --force-conflicts -n argocd -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 fi
 
 # Patch ArgoCD server to NodePort
@@ -101,8 +115,13 @@ for i in {1..120}; do
   fi
 done
 
-# Update admin password
-kubectl patch secret argocd-initial-admin-secret -n argocd -p "{\"stringData\":{\"password\":\"${ARGOCD_ADMIN_PASSWORD}\"}}" || true
+# Update admin password (ArgoCD v3 stores it in argocd-secret as a bcrypt hash)
+if ! rpm -q python3-bcrypt >/dev/null 2>&1; then
+  sudo dnf install -y python3-bcrypt
+fi
+ADMIN_PASSWORD_BCRYPT=$(python3 -c "import bcrypt; print(bcrypt.hashpw(b'${ARGOCD_ADMIN_PASSWORD}', bcrypt.gensalt(rounds=10)).decode())")
+ADMIN_PASSWORD_MTIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+kubectl patch secret argocd-secret -n argocd -p "{\"stringData\":{\"admin.password\":\"${ADMIN_PASSWORD_BCRYPT}\",\"admin.passwordMtime\":\"${ADMIN_PASSWORD_MTIME}\"}}" || true
 
 # Allow insecure mode for NodePort HTTP
 kubectl patch configmap argocd-cmd-params-cm -n argocd -p '{"data": {"server.insecure": "true"}}' || true

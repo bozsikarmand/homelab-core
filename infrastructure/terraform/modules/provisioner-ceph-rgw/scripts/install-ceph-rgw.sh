@@ -77,8 +77,9 @@ services:
       - CEPH_PUBLIC_NETWORK=0.0.0.0/0
       - CEPH_DAEMON=demo
       - DEMO_SECRETS=/opt/ceph-rgw/etc/secrets.json
-      - RGW_USER=${RGW_USER}
-      - RGW_PASSWORD=${RGW_PASSWORD}
+      - CEPH_DEMO_UID=${RGW_USER}
+      - CEPH_DEMO_ACCESS_KEY=${RGW_USER}
+      - CEPH_DEMO_SECRET_KEY=${RGW_PASSWORD}
     ports:
       - "8080:8080"
       - "8443:8443"
@@ -103,9 +104,30 @@ chmod 600 /opt/ceph-rgw/etc/secrets.json
 
 /usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d  # lint-ignore: rootless
 
+# Enable auto-start after host reboot via a systemd system unit
+sudo tee /etc/systemd/system/ceph-rgw-compose.service >/dev/null <<EOF
+[Unit]
+Description=Ceph RGW demo container
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/ceph-rgw
+ExecStart=/usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d
+ExecStop=/usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml down
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable ceph-rgw-compose.service
+
 for i in {1..180}; do
   status=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8080" 2>/dev/null || echo "000")
-  if [[ "$status" == "200" || "$status" == "403" || "$status" == "302" ]]; then
+  # RGW returns 404 on / when no bucket exists, but that means the gateway is up
+  if [[ "$status" == "200" || "$status" == "403" || "$status" == "404" ]]; then
     echo "Ceph RGW is ready (HTTP ${status})"
     break
   fi
