@@ -21,15 +21,45 @@ ARGOCD_ADMIN_PASSWORD=$(printf '%s' "$ARGOCD_ADMIN_PASSWORD_B64" | base64 -d 2>/
   exit 1
 }
 
+# Load required kernel modules for k3s networking
+K3S_MODULES="br_netfilter overlay iptable_filter iptable_nat ip_tables xt_multiport xt_comment xt_conntrack xt_addrtype xt_mark xt_tcpudp ipt_REJECT ip_vs ip_vs_rr ip_vs_wrr ip_vs_sh nf_conntrack nf_conntrack_netlink nf_nat"
+for mod in ${K3S_MODULES}; do
+  sudo modprobe "${mod}" 2>/dev/null || true
+done
+sudo tee /etc/modules-load.d/k3s.conf >/dev/null <<EOF
+br_netfilter
+overlay
+iptable_filter
+iptable_nat
+ip_tables
+xt_multiport
+xt_comment
+xt_conntrack
+xt_addrtype
+xt_mark
+xt_tcpudp
+ipt_REJECT
+ip_vs
+ip_vs_rr
+ip_vs_wrr
+ip_vs_sh
+nf_conntrack
+nf_conntrack_netlink
+nf_nat
+EOF
+
 # Install k3s if not present
 K3S_VERSION="v1.36.3+k3s1"
 if [[ ! -x /usr/local/bin/k3s ]]; then
   echo "Installing k3s ${K3S_VERSION}..."
-  curl -fsSL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" INSTALL_K3S_EXEC="server --disable traefik" sh -
+  curl -fsSL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" INSTALL_K3S_EXEC="server --disable traefik" K3S_KUBECONFIG_MODE=644 sh -
 fi
 
+# Ensure the kubeconfig is readable by the deploy user after restarts
+sudo chmod 644 /etc/rancher/k3s/k3s.yaml 2>/dev/null || true
+
 # Wait for k3s
-mkdir -p /root/.kube
+mkdir -p /root/.kube 2>/dev/null || true
 ln -sf /etc/rancher/k3s/k3s.yaml /root/.kube/config 2>/dev/null || true
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
