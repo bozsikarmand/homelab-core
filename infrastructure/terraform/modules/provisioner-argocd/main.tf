@@ -27,8 +27,17 @@ resource "null_resource" "wait_for_cloud_init" {
 
   provisioner "remote-exec" {
     inline = [
-      "echo 'Waiting for cloud-init to complete...'",
-      "for i in $(seq 1 120); do if [ -f /var/lib/cloud/instance/boot-finished ]; then echo 'cloud-init finished'; exit 0; fi; echo \"waiting for cloud-init ($i/120)...\"; sleep 5; done; echo 'ERROR: cloud-init did not finish'; exit 1",
+      "echo 'Waiting for cloud-init and RHCK kernel...'",
+      "for i in $(seq 1 120); do",
+      "  if [ -f /var/lib/cloud/instance/boot-finished ]; then",
+      "    kernel=$(uname -r)",
+      "    case \"$kernel\" in *uek*) echo \"waiting for RHCK kernel ($kernel)...\" ;; *) echo \"cloud-init finished, kernel=$kernel\"; exit 0 ;; esac",
+      "  fi",
+      "  echo \"waiting for cloud-init ($i/120)...\"",
+      "  sleep 5",
+      "done",
+      "echo 'ERROR: cloud-init did not finish or VM is still on UEK kernel'",
+      "exit 1",
     ]
   }
 }

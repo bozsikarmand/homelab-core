@@ -25,6 +25,7 @@ locals {
       "firewalld",
       "container-selinux",
       "jq",
+      "kernel",
     ]
 
     runcmd = [
@@ -47,8 +48,19 @@ locals {
       "firewall-cmd --permanent --add-port=51820/udp",
       "firewall-cmd --reload",
 
+      # k3s kube-proxy needs iptables matches not present in the UEK kernel;
+      # boot into the Red Hat Compatible Kernel instead.
+      "grub2-set-default 0",
+      "grub2-mkconfig -o /boot/grub2/grub.cfg",
+
       "touch /var/lib/cloud/instance/boot-finished",
     ]
+
+    # Reboot so the RHCK kernel becomes active before the provisioner runs.
+    power_state = {
+      mode    = "reboot"
+      message = "Rebooting into Red Hat Compatible Kernel"
+    }
 
     final_message = "ArgoCD VM cloud-init completed after $UPTIME seconds"
   }
