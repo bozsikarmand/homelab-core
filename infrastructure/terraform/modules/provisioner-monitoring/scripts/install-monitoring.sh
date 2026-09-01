@@ -217,6 +217,28 @@ for svc in "victoriametrics:8428" "loki:3100" "grafana:3000"; do
   done
 done
 
+# Enable auto-start after host reboot via a systemd user unit
+mkdir -p /home/deploy/.config/systemd/user
+cat > /home/deploy/.config/systemd/user/monitoring-compose.service <<EOF
+[Unit]
+Description=Monitoring podman-compose
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+ExecStart=/usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml up -d
+ExecStop=/usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml down
+
+[Install]
+WantedBy=default.target
+EOF
+chown -R deploy:deploy /home/deploy/.config/systemd/user
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user daemon-reload
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user enable monitoring-compose.service
+
 echo "Monitoring stack installation complete"
 echo "  VictoriaMetrics: http://localhost:8428"
 echo "  Loki:            http://localhost:3100"

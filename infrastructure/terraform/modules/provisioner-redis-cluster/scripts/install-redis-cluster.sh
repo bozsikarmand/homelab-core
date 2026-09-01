@@ -186,4 +186,26 @@ wait_for_redis() {
 wait_for_redis "$MASTER_PORT"
 wait_for_redis "$REPLICA_PORT"
 
+# Enable auto-start after host reboot via a systemd user unit
+mkdir -p /home/deploy/.config/systemd/user
+cat > "/home/deploy/.config/systemd/user/redis-${NODE_NAME}-compose.service" <<EOF
+[Unit]
+Description=Redis ${NODE_NAME} podman-compose
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+ExecStart=/usr/bin/podman-compose -f /opt/redis/podman-compose.yml up -d
+ExecStop=/usr/bin/podman-compose -f /opt/redis/podman-compose.yml down
+
+[Install]
+WantedBy=default.target
+EOF
+chown -R deploy:deploy /home/deploy/.config/systemd/user
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user daemon-reload
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user enable "redis-${NODE_NAME}-compose.service"
+
 echo "Redis Cluster node ${NODE_NAME} setup complete"

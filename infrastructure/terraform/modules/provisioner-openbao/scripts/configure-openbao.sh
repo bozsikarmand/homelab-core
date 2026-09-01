@@ -149,7 +149,8 @@ if [[ "$INIT_STATUS" == "false" ]]; then
     -d "$(jq -n --argjson shares "$SHAMIR_SHARES" --argjson threshold "$SHAMIR_THRESHOLD" '{"secret_shares": $shares, "secret_threshold": $threshold}')")
 
   # Save init output (restricted permissions — contains root token and unseal keys)
-  echo "$INIT_OUTPUT" > "$CREDS_DIR/init-output.json"
+  # Also record the unseal threshold so the auto-unseal script knows how many keys to use.
+  echo "$INIT_OUTPUT" | jq --argjson threshold "$SHAMIR_THRESHOLD" '. + {keys_threshold: $threshold}' > "$CREDS_DIR/init-output.json"
   chmod 600 "$CREDS_DIR/init-output.json"
   echo "WARNING: Root token and unseal keys stored in $CREDS_DIR/init-output.json"
   echo "         Consider revoking the root token after setup: bao token revoke <root_token>"
@@ -556,21 +557,26 @@ set -euo pipefail
 CREDS_DIR="$HOME/.openbao"
 BAO_ADDR="https://127.0.0.1:8200"
 
-# Wait for OpenBao to be ready
-for i in {1..30}; do
-  if curl -sk --max-time 2 "${BAO_ADDR}/v1/sys/health" >/dev/null 2>&1; then
+# Wait for OpenBao API to be reachable (works even while sealed)
+for i in {1..60}; do
+  if curl -sk --max-time 2 "${BAO_ADDR}/v1/sys/seal-status" >/dev/null 2>&1; then
     break
   fi
   sleep 2
 done
 
-# Check if sealed
-SEALED=$(curl -sk "${BAO_ADDR}/v1/sys/seal-status" 2>/dev/null | jq -r '.sealed' 2>/dev/null || echo "unknown")
+# Check seal status
+SEAL_STATUS=$(curl -sk --max-time 2 "${BAO_ADDR}/v1/sys/seal-status" 2>/dev/null || true)
+SEALED=$(echo "$SEAL_STATUS" | jq -r '.sealed' 2>/dev/null || echo "unknown")
 
 if [[ "$SEALED" == "true" ]]; then
   if [[ -f "$CREDS_DIR/init-output.json" ]]; then
     echo "Unsealing OpenBao..."
-    THRESHOLD=$(jq -r '.keys_threshold // 1' "$CREDS_DIR/init-output.json" 2>/dev/null || echo "1")
+    # Prefer the threshold recorded at init time; fall back to the live seal-status value.
+    THRESHOLD=$(jq -r '.keys_threshold // empty' "$CREDS_DIR/init-output.json" 2>/dev/null || true)
+    if [[ -z "$THRESHOLD" || "$THRESHOLD" == "null" ]]; then
+      THRESHOLD=$(echo "$SEAL_STATUS" | jq -r '.t' 2>/dev/null || echo "2")
+    fi
     for i in $(seq 0 $((THRESHOLD - 1))); do
       UNSEAL_KEY=$(jq -r ".keys[$i]" "$CREDS_DIR/init-output.json")
       curl -sk -X PUT "${BAO_ADDR}/v1/sys/unseal" \
@@ -589,6 +595,25 @@ else
 fi
 UNSEALEOF
   chmod 700 ~/.local/bin/openbao-unseal.sh
+
+  # Systemd user unit to auto-unseal after boot/login
+  mkdir -p ~/.config/systemd/user
+  cat > ~/.config/systemd/user/openbao-unseal.service << EOF
+[Unit]
+Description=OpenBao auto-unseal
+After=network-online.target openbao.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=%h/.local/bin/openbao-unseal.sh
+
+[Install]
+WantedBy=default.target
+EOF
+  systemctl --user daemon-reload
+  systemctl --user enable openbao-unseal.service
 
   # Ensure XDG_RUNTIME_DIR is set
   USER_ID=$(id -u)
