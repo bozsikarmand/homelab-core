@@ -116,8 +116,9 @@ for i in {1..120}; do
 done
 
 # Update admin password (ArgoCD v3 stores it in argocd-secret as a bcrypt hash)
-if ! rpm -q python3-bcrypt >/dev/null 2>&1; then
-  sudo dnf install -y python3-bcrypt
+if ! python3 -c "import bcrypt" 2>/dev/null; then
+  sudo dnf install -y python3-pip
+  python3 -m pip install --user bcrypt
 fi
 ADMIN_PASSWORD_BCRYPT=$(python3 -c "import bcrypt; print(bcrypt.hashpw(b'${ARGOCD_ADMIN_PASSWORD}', bcrypt.gensalt(rounds=10)).decode())")
 ADMIN_PASSWORD_MTIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
