@@ -50,7 +50,7 @@ locals {
 
       # k3s kube-proxy needs iptables matches not present in the UEK kernel;
       # boot into the Red Hat Compatible Kernel instead.
-      "grub2-set-default 0",
+      "grubby --set-default /boot/vmlinuz-$(rpm -q kernel --queryformat '%%{VERSION}-%%{RELEASE}.%%{ARCH}')",
       "grub2-mkconfig -o /boot/grub2/grub.cfg",
 
       "touch /var/lib/cloud/instance/boot-finished",

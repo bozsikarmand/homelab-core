@@ -57,7 +57,7 @@ EOF
 if ! sudo modprobe xt_multiport 2>/dev/null; then
   echo "RHCK kernel required for k3s iptables mode; installing and rebooting..."
   sudo dnf install -y kernel
-  sudo grub2-set-default 0
+  sudo grubby --set-default "/boot/vmlinuz-$(rpm -q kernel --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')"
   sudo grub2-mkconfig -o /boot/grub2/grub.cfg
   echo "Rebooting to activate RHCK kernel. Re-run terraform apply after the VM is back."
   sudo reboot

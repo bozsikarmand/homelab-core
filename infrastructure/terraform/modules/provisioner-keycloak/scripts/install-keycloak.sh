@@ -257,6 +257,7 @@ sudo loginctl enable-linger deploy 2>/dev/null || true
 # Enable auto-start after host reboot via a systemd user unit
 DEPLOY_UID=$(id -u deploy)
 mkdir -p /home/deploy/.config/systemd/user
+chown -R deploy:deploy /home/deploy/.config
 cat > /home/deploy/.config/systemd/user/keycloak-compose.service <<EOF
 [Unit]
 Description=Keycloak podman-compose
