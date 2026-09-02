@@ -340,7 +340,7 @@ curl $CURL_OPTS -X PUT "${BAO_ADDR}/v1/sys/policies/acl/${APPROLE_NAME}-policy" 
 
 # Create AppRole (idempotent)
 echo "Creating AppRole: ${APPROLE_NAME}..."
-if curl $CURL_OPTS --max-time 2 "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
+if curl $CURL_OPTS --fail --max-time 2 "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
      -H "X-Vault-Token: ${BAO_TOKEN}" >/dev/null 2>&1; then
   echo "AppRole ${APPROLE_NAME} already exists."
 else
@@ -431,7 +431,7 @@ ADMINPOLICYEOF
     -d "{\"policy\": $(echo "$ADMIN_POLICY" | jq -Rs .)}"
 
   # Create admin user (idempotent; use jq to properly escape password with special characters)
-  if curl $CURL_OPTS --max-time 2 "${BAO_ADDR}/v1/auth/userpass/users/admin" \
+  if curl $CURL_OPTS --fail --max-time 2 "${BAO_ADDR}/v1/auth/userpass/users/admin" \
        -H "X-Vault-Token: ${BAO_TOKEN}" >/dev/null 2>&1; then
     echo "Admin user already exists."
   else
