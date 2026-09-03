@@ -109,8 +109,8 @@ resource "null_resource" "deploy_keycloak" {
     content     = <<-EOF
 DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
 ADMIN_USER=$(printf '%s' '${base64encode(var.admin_user)}' | base64 -d)
-ADMIN_PASSWORD_B64='${base64encode(local.admin_password)}'
-DB_PASSWORD_B64='${base64encode(local.db_password)}'
+ADMIN_PASSWORD_B64='${base64encode(nonsensitive(local.admin_password))}'
+DB_PASSWORD_B64='${base64encode(nonsensitive(local.db_password))}'
 DB_HOST=$(printf '%s' '${base64encode(var.db_host)}' | base64 -d)
 DB_PORT=$(printf '%s' '${base64encode(var.db_port)}' | base64 -d)
 DB_NAME=$(printf '%s' '${base64encode(var.db_name)}' | base64 -d)
@@ -122,7 +122,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/keycloak.env; set +a; sudo -E /tmp/keycloak-scripts/install-keycloak.sh; shred -u /tmp/keycloak.env 2>/dev/null || rm -f /tmp/keycloak.env",
+      "sudo -E ENV_FILE=/tmp/keycloak.env /tmp/keycloak-scripts/install-keycloak.sh; shred -u /tmp/keycloak.env 2>/dev/null || rm -f /tmp/keycloak.env",
     ]
   }
 }
@@ -143,12 +143,13 @@ resource "null_resource" "start_keycloak" {
 
   provisioner "remote-exec" {
     inline = [
-      "if grep -q '^POSTGRES_HOST=' /opt/keycloak/.env && grep -v '^POSTGRES_HOST=$' /opt/keycloak/.env >/dev/null; then",
+      "export XDG_RUNTIME_DIR=/run/user/$(id -u deploy)",
+      "if grep -qE '^POSTGRES_HOST=[^[:space:]]+$' /opt/keycloak/.env; then",
       "  echo 'Using external PostgreSQL; skipping local postgres startup'",
       "else",
       "  cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d postgres",
       "  echo 'Waiting for Postgres to become healthy...'",
-      "  for i in $(seq 1 60); do",
+      "  for i in $(seq 1 120); do",
       "    status=$(/usr/bin/podman inspect -f '{{.State.Health.Status}}' keycloak-postgres 2>/dev/null || echo starting)",
       "    if [[ \"$status\" == 'healthy' ]]; then echo 'Postgres is healthy'; break; fi",
       "    sleep 2",
@@ -156,8 +157,12 @@ resource "null_resource" "start_keycloak" {
       "  done",
       "fi",
       "cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d keycloak",
-      "echo 'Waiting for Keycloak to start...'",
-      "sleep 30",
+      "echo 'Waiting for Keycloak to become healthy...'",
+      "for i in $(seq 1 120); do",
+      "  if curl -fsS --max-time 5 http://localhost:9000/health/ready >/dev/null 2>&1; then echo 'Keycloak is healthy'; break; fi",
+      "  sleep 2",
+      "  if [[ $i -eq 60 ]]; then echo 'ERROR: Keycloak did not become healthy' >&2; /usr/bin/podman logs keycloak --tail 50 >&2; exit 1; fi",
+      "done",
       "/usr/bin/podman ps",
       "echo 'Keycloak started successfully'",
     ]
@@ -185,7 +190,7 @@ REALM=$(printf '%s' '${base64encode(var.realm_name)}' | base64 -d)
 CLIENT_ID=$(printf '%s' '${base64encode(var.client_id)}' | base64 -d)
 REDIRECT_URIS=$(printf '%s' '${base64encode(join(",", var.client_redirect_uris))}' | base64 -d)
 ADMIN_USER=$(printf '%s' '${base64encode(var.admin_user)}' | base64 -d)
-ADMIN_PASSWORD_B64='${base64encode(local.admin_password)}'
+ADMIN_PASSWORD_B64='${base64encode(nonsensitive(local.admin_password))}'
 ORCHESTRATOR_URL=$(printf '%s' '${base64encode(var.orchestrator_url)}' | base64 -d)
 EOF
     destination = "/tmp/keycloak-configure.env"
@@ -193,7 +198,8 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/keycloak-configure.env; set +a; /tmp/keycloak-scripts/configure-keycloak.sh; shred -u /tmp/keycloak-configure.env 2>/dev/null || rm -f /tmp/keycloak-configure.env",
+      "export XDG_RUNTIME_DIR=/run/user/$(id -u deploy)",
+      "ENV_FILE=/tmp/keycloak-configure.env /tmp/keycloak-scripts/configure-keycloak.sh; shred -u /tmp/keycloak-configure.env 2>/dev/null || rm -f /tmp/keycloak-configure.env",
     ]
   }
 }

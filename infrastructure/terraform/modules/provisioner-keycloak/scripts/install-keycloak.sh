@@ -2,6 +2,15 @@
 set -euo pipefail
 
 # Read inputs from environment variables with sensible defaults
+
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 DOMAIN="${DOMAIN:-}"
 ADMIN_USER="${ADMIN_USER:-admin}"
 ADMIN_PASSWORD_B64="${ADMIN_PASSWORD_B64:-}"
@@ -53,6 +62,45 @@ validate_version "$VERSION" "Keycloak version"
 validate_non_empty "$ADMIN_PASSWORD_B64" "Admin password (base64)"
 validate_non_empty "$DB_PASSWORD_B64" "DB password (base64)"
 
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_podman() {
+  if ! command -v podman >/dev/null 2>&1; then
+    ensure_package podman
+  fi
+}
+
+ensure_podman_compose() {
+  if ! command -v podman-compose >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || sudo dnf install -y oracle-epel-release-el9
+    sudo dnf install -y podman-compose
+  fi
+}
+
 # Idempotency guard
 IDEMPOTENCY_MARKER="/var/lib/.homelab-keycloak-${VERSION}"
 if [[ -f "$IDEMPOTENCY_MARKER" ]]; then
@@ -88,20 +136,22 @@ if [[ -n "$DB_HOST" ]]; then
 fi
 
 # Create .env file
-cat > /opt/keycloak/.env << EOF
-KEYCLOAK_VERSION=${VERSION}
-KEYCLOAK_ADMIN=${ADMIN_USER}
-KEYCLOAK_ADMIN_PASSWORD=${ADMIN_PASSWORD}
-KC_HOSTNAME=${DOMAIN}
-KC_PROXY_HEADERS=xforwarded
-KC_HTTP_ENABLED=true
-KC_HEALTH_ENABLED=true
-POSTGRES_USER=${DB_USERNAME}
-POSTGRES_PASSWORD=${DB_PASSWORD}
-POSTGRES_DB=${DB_NAME}
-POSTGRES_HOST=${DB_HOST}
-POSTGRES_PORT=${DB_PORT}
-EOF
+{
+  echo "KEYCLOAK_VERSION=${VERSION}"
+  echo "KEYCLOAK_ADMIN=${ADMIN_USER}"
+  echo "KEYCLOAK_ADMIN_PASSWORD=${ADMIN_PASSWORD}"
+  echo "KC_HOSTNAME=${DOMAIN}"
+  echo "KC_PROXY_HEADERS=xforwarded"
+  echo "KC_HTTP_ENABLED=true"
+  echo "KC_HEALTH_ENABLED=true"
+  echo "POSTGRES_USER=${DB_USERNAME}"
+  echo "POSTGRES_PASSWORD=${DB_PASSWORD}"
+  echo "POSTGRES_DB=${DB_NAME}"
+  if [[ -n "$DB_HOST" ]]; then
+    echo "POSTGRES_HOST=${DB_HOST}"
+    echo "POSTGRES_PORT=${DB_PORT}"
+  fi
+} > /opt/keycloak/.env
 chown deploy:deploy /opt/keycloak/.env || true
 chmod 600 /opt/keycloak/.env || true
 
@@ -191,10 +241,42 @@ echo "Keycloak installation complete."
 echo "Start with: cd /opt/keycloak && podman-compose --env-file .env up -d"
 
 echo "Opening Keycloak ports in firewall..."
-sudo dnf install -y firewalld 2>/dev/null || true
+wait_for_dnf_lock
+ensure_package firewalld
 sudo systemctl enable --now firewalld 2>/dev/null || true
 sudo firewall-cmd --permanent --add-port=8080/tcp 2>/dev/null || true
 sudo firewall-cmd --permanent --add-port=9000/tcp 2>/dev/null || true
 sudo firewall-cmd --reload 2>/dev/null || true
+
+ensure_podman
+ensure_podman_compose
+
+# Enable linger for the deploy user so rootless podman works without an active login session
+sudo loginctl enable-linger deploy 2>/dev/null || true
+
+# Enable auto-start after host reboot via a systemd user unit
+DEPLOY_UID=$(id -u deploy)
+mkdir -p /home/deploy/.config/systemd/user
+chown -R deploy:deploy /home/deploy/.config
+cat > /home/deploy/.config/systemd/user/keycloak-compose.service <<EOF
+[Unit]
+Description=Keycloak podman-compose
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+WorkingDirectory=/opt/keycloak
+ExecStart=/usr/bin/podman-compose --env-file /opt/keycloak/.env -f /opt/keycloak/podman-compose.yml up -d
+ExecStop=/usr/bin/podman-compose --env-file /opt/keycloak/.env -f /opt/keycloak/podman-compose.yml down
+
+[Install]
+WantedBy=default.target
+EOF
+chown -R deploy:deploy /home/deploy/.config/systemd/user
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user daemon-reload
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user enable keycloak-compose.service
 
 sudo touch "$IDEMPOTENCY_MARKER"

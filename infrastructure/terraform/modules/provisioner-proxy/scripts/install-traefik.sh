@@ -5,6 +5,14 @@
 #
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -82,6 +90,31 @@ validate_domain_optional "$DOMAIN" "Domain"
 validate_bool "$CLOUDFLARE_ONLY" "cloudflare-only"
 validate_url_optional "$HTTP_PROVIDER_URL" "HTTP provider URL"
 
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
 # Idempotency guard
 IDEMPOTENCY_MARKER="/var/lib/.homelab-traefik-${TRAEFIK_VERSION}"
 if [[ -f "$IDEMPOTENCY_MARKER" ]]; then
@@ -115,6 +148,12 @@ log_info "  Cloudflare-only mode: $CLOUDFLARE_ONLY"
 
 # Install fail2ban for brute-force protection on the proxy VM.
 log_info "Installing fail2ban..."
+wait_for_dnf_lock
+if ! rpm -q oracle-epel-release-el9 >/dev/null 2>&1; then
+  dnf install -y oracle-epel-release-el9
+fi
+dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || true
+wait_for_dnf_lock
 dnf install -y fail2ban || log_warn "fail2ban installation failed"
 
 # Download Traefik
@@ -154,6 +193,7 @@ mkdir -p /var/log/traefik
 
 chown -R traefik:traefik "$TRAEFIK_CONFIG_DIR"
 chown -R traefik:traefik /var/log/traefik
+restorecon -Rv "$TRAEFIK_CONFIG_DIR" /var/log/traefik /usr/local/bin/traefik 2>/dev/null || true
 
 setcap 'cap_net_bind_service=+ep' /usr/local/bin/traefik
 
@@ -290,14 +330,18 @@ systemctl enable traefik
 log_info "Starting Traefik..."
 systemctl start traefik
 
-sleep 3
-if systemctl is-active --quiet traefik; then
-    log_success "Traefik is running"
-    touch "$IDEMPOTENCY_MARKER"
-else
-    log_error "Traefik failed to start"
-    journalctl -u traefik -n 50
-    exit 1
-fi
+for i in $(seq 1 30); do
+    if systemctl is-active --quiet traefik; then
+        log_success "Traefik is running"
+        touch "$IDEMPOTENCY_MARKER"
+        break
+    fi
+    sleep 2
+    if [[ $i -eq 30 ]]; then
+        log_error "Traefik failed to start"
+        journalctl -u traefik -n 50
+        exit 1
+    fi
+done
 
 log_success "Traefik v$TRAEFIK_VERSION installation complete!"

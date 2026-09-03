@@ -158,19 +158,19 @@ variable "disk_type" {
 variable "disk_ssd" {
   description = "Enable SSD emulation"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "disk_discard" {
   description = "Enable discard/trim support"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "disk_iothread" {
   description = "Enable IO thread for virtio disks"
   type        = bool
-  default     = true
+  default     = false
 }
 
 # Additional data disk (optional)

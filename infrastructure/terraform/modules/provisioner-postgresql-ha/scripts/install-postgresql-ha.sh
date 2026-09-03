@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 # Read inputs from environment variables with sensible defaults
 NODE_NAME="${NODE_NAME:-$(printf '%s' 'cG9zdGdyZXNxbC1oYS0x' | base64 -d)}"
 NODE_INDEX="${NODE_INDEX:-$(printf '%s' 'MA==' | base64 -d)}"
@@ -31,6 +39,17 @@ SUPERUSER_PASSWORD=$(decode_b64 "$SUPERUSER_PASSWORD_B64")
 REPL_PASSWORD=$(decode_b64 "$REPL_PASSWORD_B64")
 ADMIN_PASSWORD=$(decode_b64 "$ADMIN_PASSWORD_B64")
 
+# Allow passwords to be supplied as CLI arguments (overrides env/file values)
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --superuser-password) SUPERUSER_PASSWORD="$2"; shift 2 ;;
+    --repl-password)      REPL_PASSWORD="$2";      shift 2 ;;
+    --admin-password)     ADMIN_PASSWORD="$2";     shift 2 ;;
+    --extra-databases-b64) EXTRA_DATABASES_B64="$2"; shift 2 ;;
+    *) echo "ERROR: Unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
+
 if [[ -z "$SUPERUSER_PASSWORD" || -z "$REPL_PASSWORD" || -z "$ADMIN_PASSWORD" ]]; then
   echo "ERROR: SUPERUSER_PASSWORD, REPL_PASSWORD and ADMIN_PASSWORD are required" >&2
   exit 1
@@ -38,6 +57,71 @@ fi
 
 # Generate a random etcd password for the etcd user (not exposed)
 ETCD_PASSWORD=$(openssl rand -base64 32)
+
+# Ensure required users and packages exist (cloud-init may not have finished)
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_user() {
+  local user="$1"
+  id "$user" &>/dev/null || sudo useradd -r -s /sbin/nologin "$user"
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_user etcd
+ensure_user postgres
+ensure_user haproxy
+
+ensure_package haproxy
+
+ensure_postgresql() {
+  if ! rpm -q postgresql-server >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf module enable -y "postgresql:${POSTGRES_VERSION}"
+    sudo dnf install -y postgresql-server postgresql-contrib
+  fi
+}
+ensure_postgresql
+ensure_package python3-psycopg2
+
+# etcd is not in the default OL9 repos; enable the Oracle Cloud Native Environment repo
+if ! rpm -q oracle-olcne-release-el9 >/dev/null 2>&1; then
+  wait_for_dnf_lock
+  sudo dnf install -y oracle-olcne-release-el9
+fi
+if ! rpm -q etcd >/dev/null 2>&1; then
+  wait_for_dnf_lock
+  sudo dnf config-manager --enable ol9_olcne18
+  sudo dnf install -y etcd
+fi
+
+if ! command -v patroni >/dev/null 2>&1; then
+  wait_for_dnf_lock
+  sudo dnf install -y python3-pip
+  sudo python3 -m pip install --upgrade pip
+  sudo python3 -m pip install "patroni[etcd3]" python-etcd
+fi
 
 # Setup etcd
 sudo mkdir -p /etc/etcd /var/lib/etcd
@@ -84,12 +168,22 @@ initial-cluster-state: new
 EOF
 fi
 
-# etcd systemd override to use config file
-sudo mkdir -p /etc/systemd/system/etcd.service.d
-cat <<EOF | sudo tee /etc/systemd/system/etcd.service.d/override.conf >/dev/null
+# etcd systemd service (OLCNE etcd package only provides drop-ins, no base unit)
+cat <<EOF | sudo tee /etc/systemd/system/etcd.service >/dev/null
+[Unit]
+Description=etcd key-value store
+After=network.target
+
 [Service]
-ExecStart=
+Type=notify
+User=etcd
+Group=etcd
 ExecStart=/usr/bin/etcd --config-file /etc/etcd/etcd.conf.yml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
 EOF
 
 sudo systemctl daemon-reload
@@ -109,7 +203,8 @@ for i in {1..30}; do
 done
 
 # Setup Patroni
-sudo mkdir -p /etc/patroni
+sudo mkdir -p /etc/patroni /var/run/postgresql
+sudo chown postgres:postgres /var/run/postgresql
 sudo chown -R postgres:postgres /var/lib/pgsql
 
 cat <<EOF | sudo tee /etc/patroni/patroni.yml >/dev/null
@@ -164,7 +259,7 @@ postgresql:
   listen: ${LISTEN_ADDRESS}:5432
   connect_address: ${SELF_IP}:5432
   data_dir: ${POSTGRES_DATA_DIR}
-  bin_dir: /usr/pgsql-${POSTGRES_VERSION}/bin
+  bin_dir: /usr/bin
   pgpass: /tmp/pgpass0
   authentication:
     replication:
@@ -224,14 +319,14 @@ done
 # Create admin user and database
 sleep 5
 export PGPASSWORD="$SUPERUSER_PASSWORD"
-/usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+/usr/bin/psql \
   -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -tc "SELECT 1 FROM pg_roles WHERE rolname='${ADMIN_USERNAME}';" | grep -q 1 || \
-  /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+  /usr/bin/psql \
     -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -c "CREATE USER ${ADMIN_USERNAME} WITH PASSWORD '${ADMIN_PASSWORD}' SUPERUSER CREATEDB;"
 
-/usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+/usr/bin/psql \
   -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='${ADMIN_DATABASE}';" | grep -q 1 || \
-  /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+  /usr/bin/psql \
     -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -c "CREATE DATABASE ${ADMIN_DATABASE} OWNER ${ADMIN_USERNAME};"
 
 # Create optional service databases (e.g. keycloak, orchestrator)
@@ -249,13 +344,13 @@ if [[ -n "$EXTRA_DATABASES_B64" ]]; then
         echo "WARNING: Skipping invalid extra database entry: $db" >&2
         continue
       fi
-      /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+      /usr/bin/psql \
         -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -tc "SELECT 1 FROM pg_roles WHERE rolname='${db_owner}';" | grep -q 1 || \
-        /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+        /usr/bin/psql \
           -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -c "CREATE USER ${db_owner} WITH PASSWORD '${db_password}';"
-      /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+      /usr/bin/psql \
         -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='${db_name}';" | grep -q 1 || \
-        /usr/pgsql-${POSTGRES_VERSION}/bin/psql \
+        /usr/bin/psql \
           -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -c "CREATE DATABASE ${db_name} OWNER ${db_owner};"
       echo "Created extra database: ${db_name}"
     done
@@ -307,6 +402,7 @@ backend postgres_replicas
     server ${NODE_NAME} ${SELF_IP}:5432 check port 7000 backup
 EOF
 
+setsebool -P haproxy_connect_any 1 2>/dev/null || true
 sudo systemctl enable --now haproxy
 
 echo "PostgreSQL HA installation complete"

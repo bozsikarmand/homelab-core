@@ -31,10 +31,6 @@ locals {
       "openssl",
       "python3",
       "python3-pip",
-      "python3-psycopg2",
-      "postgresql16-server",
-      "postgresql16-contrib",
-      "etcd",
       "haproxy",
       "socat",
     ]
@@ -62,19 +58,20 @@ EOT
       # Kernel params
       "sysctl -p /etc/sysctl.d/99-postgresql.conf",
 
-      # Create data directories
+      # Create data directories and users
+      "id etcd &>/dev/null || useradd -r -s /sbin/nologin etcd",
       "mkdir -p /var/lib/pgsql/data /var/lib/etcd /var/lib/haproxy",
       "chown -R postgres:postgres /var/lib/pgsql",
       "chown -R etcd:etcd /var/lib/etcd",
 
       # Firewall
       "systemctl enable --now firewalld",
-      "firewall-cmd --permanent --add-port=5432/tcp",   # PostgreSQL
-      "firewall-cmd --permanent --add-port=5433/tcp",   # HAProxy read/write
-      "firewall-cmd --permanent --add-port=5434/tcp",   # HAProxy read-only
-      "firewall-cmd --permanent --add-port=2379/tcp",   # etcd client
-      "firewall-cmd --permanent --add-port=2380/tcp",   # etcd peer
-      "firewall-cmd --permanent --add-port=7000/tcp",   # Patroni REST API
+      "firewall-cmd --permanent --add-port=5432/tcp", # PostgreSQL
+      "firewall-cmd --permanent --add-port=5433/tcp", # HAProxy read/write
+      "firewall-cmd --permanent --add-port=5434/tcp", # HAProxy read-only
+      "firewall-cmd --permanent --add-port=2379/tcp", # etcd client
+      "firewall-cmd --permanent --add-port=2380/tcp", # etcd peer
+      "firewall-cmd --permanent --add-port=7000/tcp", # Patroni REST API
       "firewall-cmd --reload",
 
       # Install Patroni via pip (OL9 package is often outdated)

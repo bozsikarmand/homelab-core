@@ -11,7 +11,30 @@ locals {
   bastion_private_key = var.bastion_private_key_path != null ? file(var.bastion_private_key_path) : file(var.ssh_private_key_path)
 }
 
+# Wait for cloud-init to complete before running any provisioners
+resource "null_resource" "wait_for_cloud_init" {
+  connection {
+    type        = "ssh"
+    host        = var.ssh_host
+    user        = var.ssh_user
+    private_key = file(var.ssh_private_key_path)
+    port        = var.ssh_port
+
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_private_key) : null
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "echo 'Waiting for cloud-init to complete...'",
+      "for i in $(seq 1 120); do if [ -f /var/lib/cloud/instance/boot-finished ]; then echo 'cloud-init finished'; exit 0; fi; echo \"waiting for cloud-init ($i/120)...\"; sleep 5; done; echo 'ERROR: cloud-init did not finish'; exit 1",
+    ]
+  }
+}
+
 resource "null_resource" "upload_scripts" {
+  depends_on = [null_resource.wait_for_cloud_init]
   connection {
     type        = "ssh"
     host        = var.ssh_host
@@ -52,7 +75,7 @@ resource "null_resource" "install_ceph_rgw" {
     user        = var.ssh_user
     private_key = file(var.ssh_private_key_path)
     port        = var.ssh_port
-    timeout     = "30m"
+    timeout     = "60m"
 
     bastion_host        = var.bastion_host
     bastion_user        = var.bastion_user
@@ -61,15 +84,15 @@ resource "null_resource" "install_ceph_rgw" {
 
   provisioner "file" {
     content     = <<-EOF
-RGW_USER=${base64encode(var.rgw_user)}
-RGW_PASSWORD_B64='${base64encode(var.rgw_password)}'
+RGW_USER=${var.rgw_user}
+RGW_PASSWORD_B64='${base64encode(nonsensitive(var.rgw_password))}'
 EOF
     destination = "/tmp/ceph-rgw.env"
   }
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/ceph-rgw.env; set +a; sudo /opt/install/scripts/install-ceph-rgw.sh; rc=$?; rm -f /tmp/ceph-rgw.env; exit $rc",
+      "sudo -E ENV_FILE=/tmp/ceph-rgw.env /opt/install/scripts/install-ceph-rgw.sh; rc=$?; rm -f /tmp/ceph-rgw.env; exit $rc",
     ]
   }
 }

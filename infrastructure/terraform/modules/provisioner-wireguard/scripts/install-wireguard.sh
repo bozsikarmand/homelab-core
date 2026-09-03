@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 LISTEN_PORT="${LISTEN_PORT:-$(printf '%s' 'NTE4MjA=' | base64 -d)}"
 VPN_SUBNET="${VPN_SUBNET:-$(printf '%s' 'MTAuMjAwLjIwMC4wLzI0' | base64 -d)}"
 SERVER_IP="${SERVER_IP:-$(printf '%s' 'MTAuMjAwLjIwMC4x' | base64 -d)}"
@@ -17,11 +25,56 @@ PEERS=$(printf '%s' "$PEERS_B64" | base64 -d 2>/dev/null) || {
   exit 1
 }
 
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_package wireguard-tools
+
+# Make sure the WireGuard kernel module is available (UEK cloud images ship
+# only the core module set by default).
+if ! modprobe wireguard >/dev/null 2>&1; then
+  if uname -r | grep -q 'uek'; then
+    ensure_package "kernel-uek-modules-$(uname -r)"
+  else
+    ensure_package "kernel-modules-extra"
+  fi
+  modprobe wireguard || {
+    echo "ERROR: Failed to load wireguard kernel module" >&2
+    exit 1
+  }
+fi
+
 SERVER_PRIVATE_KEY=$(wg genkey)
 SERVER_PUBLIC_KEY=$(echo "$SERVER_PRIVATE_KEY" | wg pubkey)
 
 mkdir -p /etc/wireguard
 chmod 700 /etc/wireguard
+
+# Detect the default outbound interface (Proxmox cloud images may use ens18 instead of eth0)
+DEFAULT_IF=$(ip route show default | awk '/default/ {print $5; exit}')
+[[ -z "$DEFAULT_IF" ]] && DEFAULT_IF="eth0"
 
 # Build server config
 cat > /etc/wireguard/wg0.conf <<EOF
@@ -29,8 +82,8 @@ cat > /etc/wireguard/wg0.conf <<EOF
 PrivateKey = ${SERVER_PRIVATE_KEY}
 Address = ${SERVER_IP}/${VPN_SUBNET#*/}
 ListenPort = ${LISTEN_PORT}
-PostUp = iptables -A FORWARD -i wg0 -j ACCEPT; iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE; ip6tables -A FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -A POSTROUTING -o eth0 -j MASQUERADE
-PostDown = iptables -D FORWARD -i wg0 -j ACCEPT; iptables -t nat -D POSTROUTING -o eth0 -j MASQUERADE; ip6tables -D FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -D POSTROUTING -o eth0 -j MASQUERADE
+PostUp = iptables -A FORWARD -i wg0 -j ACCEPT; iptables -t nat -A POSTROUTING -o ${DEFAULT_IF} -j MASQUERADE; ip6tables -A FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -A POSTROUTING -o ${DEFAULT_IF} -j MASQUERADE
+PostDown = iptables -D FORWARD -i wg0 -j ACCEPT; iptables -t nat -D POSTROUTING -o ${DEFAULT_IF} -j MASQUERADE; ip6tables -D FORWARD -i wg0 -j ACCEPT; ip6tables -t nat -D POSTROUTING -o ${DEFAULT_IF} -j MASQUERADE
 EOF
 
 # Generate peer configs

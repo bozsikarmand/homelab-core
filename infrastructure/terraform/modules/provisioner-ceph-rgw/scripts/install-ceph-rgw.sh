@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 RGW_USER="${RGW_USER:-$(printf '%s' 'aG9tZWxhYg==' | base64 -d)}"
 RGW_PASSWORD_B64="${RGW_PASSWORD_B64:-}"
 
@@ -14,14 +22,54 @@ RGW_PASSWORD=$(printf '%s' "$RGW_PASSWORD_B64" | base64 -d 2>/dev/null) || {
   exit 1
 }
 
-mkdir -p /opt/ceph-rgw/data /opt/ceph-rgw/etc
-chown -R deploy:deploy /opt/ceph-rgw
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
 
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_podman() {
+  if ! command -v podman >/dev/null 2>&1; then
+    ensure_package podman
+  fi
+}
+
+ensure_podman_compose() {
+  if ! command -v podman-compose >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || sudo dnf install -y oracle-epel-release-el9
+    sudo dnf install -y podman-compose
+  fi
+}
+
+mkdir -p /opt/ceph-rgw/data /opt/ceph-rgw/etc
+
+# Ceph demo container needs privileged mode and kernel module access, so run it
+# with root podman instead of rootless.
 cat > /opt/ceph-rgw/podman-compose.yml <<EOF
 version: "3.8"
 services:
   ceph-demo:
-    image: docker.io/ceph/daemon:latest-reef
+    image: docker.io/ceph/daemon:latest-pacific
     container_name: ceph-rgw
     privileged: true
     environment:
@@ -29,8 +77,10 @@ services:
       - CEPH_PUBLIC_NETWORK=0.0.0.0/0
       - CEPH_DAEMON=demo
       - DEMO_SECRETS=/opt/ceph-rgw/etc/secrets.json
-      - RGW_USER=${RGW_USER}
-      - RGW_PASSWORD=${RGW_PASSWORD}
+      - CEPH_DEMO_UID=${RGW_USER}
+      - CEPH_DEMO_ACCESS_KEY=${RGW_USER}
+      - CEPH_DEMO_SECRET_KEY=${RGW_PASSWORD}
+      - RGW_NAME=rgw.armands.dev
     ports:
       - "8080:8080"
       - "8443:8443"
@@ -39,26 +89,53 @@ services:
       - /opt/ceph-rgw/etc:/opt/ceph-rgw/etc:Z
     restart: unless-stopped
 EOF
-chown deploy:deploy /opt/ceph-rgw/podman-compose.yml
+
+ensure_podman
+ensure_podman_compose
 
 # Persist demo secrets
 jq -n \
   --arg user "$RGW_USER" \
   --arg pass "$RGW_PASSWORD" \
   '{rgw_user: $user, rgw_password: $pass}' > /opt/ceph-rgw/etc/secrets.json
-chown deploy:deploy /opt/ceph-rgw/etc/secrets.json
 chmod 600 /opt/ceph-rgw/etc/secrets.json
 
-sudo -u deploy /usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d
+# Pull image explicitly with retries; Ceph demo image is large.
+/usr/bin/podman pull --retry 5 docker.io/ceph/daemon:latest-pacific
 
-for i in {1..120}; do
-  if curl -fsS "http://localhost:8080" >/dev/null 2>&1 || curl -fsS "http://localhost:8080/admin" >/dev/null 2>&1; then
-    echo "Ceph RGW is ready"
+/usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d  # lint-ignore: rootless
+
+# Enable auto-start after host reboot via a systemd system unit
+sudo tee /etc/systemd/system/ceph-rgw-compose.service >/dev/null <<EOF
+[Unit]
+Description=Ceph RGW demo container
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/ceph-rgw
+ExecStart=/usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d
+ExecStop=/usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml down
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable ceph-rgw-compose.service
+
+for i in {1..180}; do
+  status=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:8080" 2>/dev/null || echo "000")
+  # RGW returns 404 on / when no bucket exists, but that means the gateway is up
+  if [[ "$status" == "200" || "$status" == "403" || "$status" == "404" ]]; then
+    echo "Ceph RGW is ready (HTTP ${status})"
     break
   fi
   sleep 5
-  if [[ "$i" -eq 120 ]]; then
+  if [[ "$i" -eq 180 ]]; then
     echo "ERROR: Ceph RGW did not become ready" >&2
+    /usr/bin/podman logs ceph-rgw --tail 50 >&2 || true
     exit 1
   fi
 done

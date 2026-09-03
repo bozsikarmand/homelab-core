@@ -66,7 +66,7 @@ resource "null_resource" "install_vpn" {
 DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
 WG_HOST=$(printf '%s' '${base64encode(var.wstunnel_domain != "" ? var.wstunnel_domain : "vpn.${var.domain}")}' | base64 -d)
 WSTUNNEL_PREFIX=$(printf '%s' '${base64encode(var.wstunnel_prefix)}' | base64 -d)
-WG_EASY_UI_PASSWORD=$(printf '%s' '${base64encode(var.wg_easy_ui_password)}' | base64 -d)
+WG_EASY_UI_PASSWORD=$(printf '%s' '${base64encode(nonsensitive(var.wg_easy_ui_password))}' | base64 -d)
 EOF
     destination = "/tmp/vpn.env"
   }

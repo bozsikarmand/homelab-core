@@ -5,6 +5,14 @@
 #
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -45,6 +53,7 @@ if [[ -z "$WG_EASY_UI_PASSWORD" ]]; then
 fi
 
 log_info "Installing WireGuard + wstunnel VPN packages..."
+wait_for_dnf_lock
 dnf install -y podman wireguard-tools chrony curl jq
 
 # Ensure IP forwarding is enabled for VPN routing.

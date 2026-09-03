@@ -7,6 +7,14 @@
 #
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 BLUE='\033[0;34m'
 GREEN='\033[0;32m'
 NC='\033[0m'

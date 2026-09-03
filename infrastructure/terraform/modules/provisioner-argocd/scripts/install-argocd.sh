@@ -1,6 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
+# Ensure k3s/kubectl binaries are found in non-interactive remote-exec shells
+export PATH="/usr/local/bin:${PATH}"
+
 ARGOCD_ADMIN_PASSWORD_B64="${ARGOCD_ADMIN_PASSWORD_B64:-}"
 
 if [[ -z "$ARGOCD_ADMIN_PASSWORD_B64" ]]; then
@@ -13,14 +24,58 @@ ARGOCD_ADMIN_PASSWORD=$(printf '%s' "$ARGOCD_ADMIN_PASSWORD_B64" | base64 -d 2>/
   exit 1
 }
 
-# Install k3s if not present
-if [[ ! -x /usr/local/bin/k3s ]]; then
-  echo "Installing k3s..."
-  curl -fsSL https://get.k3s.io | INSTALL_K3S_EXEC="server --disable traefik --node-name argocd" sh -
+# Load required kernel modules for k3s networking
+K3S_MODULES="br_netfilter overlay iptable_filter iptable_nat ip_tables xt_multiport xt_comment xt_conntrack xt_addrtype xt_mark xt_tcpudp ipt_REJECT ip_vs ip_vs_rr ip_vs_wrr ip_vs_sh nf_conntrack nf_conntrack_netlink nf_nat"
+for mod in ${K3S_MODULES}; do
+  sudo modprobe "${mod}" 2>/dev/null || true
+done
+sudo tee /etc/modules-load.d/k3s.conf >/dev/null <<EOF
+br_netfilter
+overlay
+iptable_filter
+iptable_nat
+ip_tables
+xt_multiport
+xt_comment
+xt_conntrack
+xt_addrtype
+xt_mark
+xt_tcpudp
+ipt_REJECT
+ip_vs
+ip_vs_rr
+ip_vs_wrr
+ip_vs_sh
+nf_conntrack
+nf_conntrack_netlink
+nf_nat
+EOF
+
+# Oracle Linux 9 UEK does not ship several iptables matches that k3s kube-proxy
+# requires (e.g. nfacct). Install the Red Hat Compatible Kernel and reboot once
+# if the multiport match is not available.
+if ! sudo modprobe xt_multiport 2>/dev/null; then
+  echo "RHCK kernel required for k3s iptables mode; installing and rebooting..."
+  sudo dnf install -y kernel
+  sudo grubby --set-default "/boot/vmlinuz-$(rpm -q kernel --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')"
+  sudo grub2-mkconfig -o /boot/grub2/grub.cfg
+  echo "Rebooting to activate RHCK kernel. Re-run terraform apply after the VM is back."
+  sudo reboot
+  exit 0
 fi
 
+# Install k3s if not present
+K3S_VERSION="v1.36.3+k3s1"
+if [[ ! -x /usr/local/bin/k3s ]]; then
+  echo "Installing k3s ${K3S_VERSION}..."
+  curl -fsSL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" INSTALL_K3S_EXEC="server --disable traefik --disable-network-policy" K3S_KUBECONFIG_MODE=644 sh -
+fi
+
+# Ensure the kubeconfig is readable by the deploy user after restarts
+sudo chmod 644 /etc/rancher/k3s/k3s.yaml 2>/dev/null || true
+
 # Wait for k3s
-mkdir -p /root/.kube
+mkdir -p /root/.kube 2>/dev/null || true
 ln -sf /etc/rancher/k3s/k3s.yaml /root/.kube/config 2>/dev/null || true
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
@@ -37,34 +92,50 @@ for i in {1..60}; do
 done
 
 # Install ArgoCD
+ARGOCD_VERSION="v3.5.1"
 if ! kubectl get namespace argocd >/dev/null 2>&1; then
-  echo "Installing ArgoCD..."
+  echo "Installing ArgoCD ${ARGOCD_VERSION}..."
   kubectl create namespace argocd
-  kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+  # Server-side apply avoids "metadata.annotations: Too long" errors on CRDs
+  kubectl apply --server-side --force-conflicts -n argocd -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 fi
 
 # Patch ArgoCD server to NodePort
 kubectl patch svc argocd-server -n argocd -p '{"spec": {"type": "NodePort", "ports": [{"name": "http", "port": 80, "targetPort": 8080, "nodePort": 30080}, {"name": "https", "port": 443, "targetPort": 8080, "nodePort": 30443}]}}' || true
 
-# Wait for ArgoCD
-for i in {1..60}; do
-  if kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-server -o jsonpath='{.items[0].status.phase}' 2>/dev/null | grep -q Running; then
-    echo "ArgoCD server is running"
-    break
+# Wait for all ArgoCD core pods to be Ready
+for i in {1..120}; do
+  pod_status=$(kubectl get pods -n argocd --no-headers 2>/dev/null || true)
+  if [[ -n "$pod_status" ]]; then
+    not_ready=$(echo "$pod_status" | awk '{print $2}' | { grep -vE '^([0-9]+)/\1$' || true; } | wc -l)
+    if [[ "$not_ready" -eq 0 ]]; then
+      echo "ArgoCD core pods are ready"
+      break
+    fi
   fi
   sleep 5
-  if [[ "$i" -eq 60 ]]; then
+  if [[ "$i" -eq 120 ]]; then
     echo "ERROR: ArgoCD did not become ready" >&2
+    kubectl get pods -n argocd >&2 || true
     exit 1
   fi
 done
 
-# Update admin password
-kubectl patch secret argocd-initial-admin-secret -n argocd -p "{\"stringData\":{\"password\":\"${ARGOCD_ADMIN_PASSWORD}\"}}" || true
+# Update admin password (ArgoCD v3 stores it in argocd-secret as a bcrypt hash)
+if ! python3 -c "import bcrypt" 2>/dev/null; then
+  sudo dnf install -y python3-pip
+  python3 -m pip install --user bcrypt
+fi
+ADMIN_PASSWORD_BCRYPT=$(python3 -c "import bcrypt; print(bcrypt.hashpw(b'${ARGOCD_ADMIN_PASSWORD}', bcrypt.gensalt(rounds=10)).decode())")
+ADMIN_PASSWORD_MTIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+kubectl patch secret argocd-secret -n argocd -p "{\"stringData\":{\"admin.password\":\"${ADMIN_PASSWORD_BCRYPT}\",\"admin.passwordMtime\":\"${ADMIN_PASSWORD_MTIME}\"}}" || true
 
 # Allow insecure mode for NodePort HTTP
 kubectl patch configmap argocd-cmd-params-cm -n argocd -p '{"data": {"server.insecure": "true"}}' || true
 kubectl rollout restart deployment argocd-server -n argocd || true
+
+# Wait for the rollout to complete before returning
+kubectl rollout status deployment argocd-server -n argocd --timeout=300s || true
 
 echo "ArgoCD installation complete"
 echo "  HTTP NodePort:  http://<vm-ip>:30080"

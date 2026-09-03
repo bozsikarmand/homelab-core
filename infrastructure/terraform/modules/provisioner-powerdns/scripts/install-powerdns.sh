@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 DB_HOST="${DB_HOST:-$(printf '%s' 'MTI3LjAuMC4x' | base64 -d)}"
 DB_PORT="${DB_PORT:-$(printf '%s' 'NTQzMg==' | base64 -d)}"
 DB_NAME="${DB_NAME:-$(printf '%s' 'cG93ZXJkbnM=' | base64 -d)}"
@@ -21,6 +29,51 @@ API_KEY=$(printf '%s' "$API_KEY_B64" | base64 -d 2>/dev/null) || {
   echo "ERROR: Failed to decode API_KEY" >&2
   exit 1
 }
+
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_epel() {
+  if ! rpm -q oracle-epel-release-el9 >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y oracle-epel-release-el9
+  fi
+  sudo dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || true
+}
+
+ensure_psql() {
+  if command -v psql >/dev/null 2>&1; then return 0; fi
+  wait_for_dnf_lock
+  sudo dnf module enable -y postgresql:16
+  sudo dnf install -y postgresql
+}
+
+ensure_epel
+ensure_package pdns
+ensure_package pdns-backend-postgresql
+ensure_psql
 
 export PGPASSWORD="$DB_PASSWORD"
 
@@ -43,14 +96,17 @@ for i in {1..60}; do
 done
 
 # Initialise schema if not already present
-SCHEMA_EXISTS=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -tc "SELECT 1 FROM information_schema.tables WHERE table_name='domains';" 2>/dev/null | xargs || true)
+SCHEMA_EXISTS=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -tc "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='domains';" 2>/dev/null | xargs || true)
 if [[ "$SCHEMA_EXISTS" != "1" ]]; then
   echo "Initialising PowerDNS schema..."
   SCHEMA_FILE="/usr/share/doc/pdns-backend-postgresql/schema.pgsql.sql"
-  if [[ -f "$SCHEMA_FILE" ]]; then
+  if [[ ! -f "$SCHEMA_FILE" ]]; then
+    SCHEMA_FILE=$(find /usr/share -name 'schema.pgsql.sql' 2>/dev/null | head -1 || true)
+  fi
+  if [[ -n "$SCHEMA_FILE" && -f "$SCHEMA_FILE" ]]; then
     psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$DB_NAME" -f "$SCHEMA_FILE" >/dev/null
   else
-    echo "WARNING: PowerDNS PostgreSQL schema file not found at $SCHEMA_FILE" >&2
+    echo "WARNING: PowerDNS PostgreSQL schema file not found" >&2
   fi
 fi
 
@@ -68,8 +124,7 @@ webserver=yes
 webserver-address=0.0.0.0
 webserver-port=8081
 webserver-allow-from=0.0.0.0/0
-master=yes
-slave=no
+primary=yes
 EOF
 chmod 640 /etc/pdns/pdns.conf
 chown root:pdns /etc/pdns/pdns.conf
@@ -77,7 +132,8 @@ chown root:pdns /etc/pdns/pdns.conf
 # SELinux allow pdns to bind port 53
 setsebool -P pdns_can_network_connect 1 2>/dev/null || true
 
-systemctl enable --now pdns
+systemctl enable pdns
+systemctl restart pdns
 
 for i in {1..30}; do
   if curl -fsS -H "X-API-Key: ${API_KEY}" "http://localhost:8081/api/v1/servers/localhost" >/dev/null 2>&1; then

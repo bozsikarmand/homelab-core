@@ -12,8 +12,31 @@ locals {
   bastion_key_path = coalesce(var.bastion_private_key_path, var.ssh_private_key_path)
 }
 
+# Wait for cloud-init to complete before running any provisioners
+resource "null_resource" "wait_for_cloud_init" {
+  connection {
+    type        = "ssh"
+    host        = var.ssh_host
+    user        = var.ssh_user
+    private_key = file(var.ssh_private_key_path)
+    port        = var.ssh_port
+
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(local.bastion_key_path) : null
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "echo 'Waiting for cloud-init to complete...'",
+      "for i in $(seq 1 120); do if [ -f /var/lib/cloud/instance/boot-finished ]; then echo 'cloud-init finished'; exit 0; fi; echo \"waiting for cloud-init ($i/120)...\"; sleep 5; done; echo 'ERROR: cloud-init did not finish'; exit 1",
+    ]
+  }
+}
+
 # Upload installation scripts
 resource "null_resource" "upload_scripts" {
+  depends_on = [null_resource.wait_for_cloud_init]
   connection {
     type        = "ssh"
     host        = var.ssh_host
@@ -55,6 +78,7 @@ resource "null_resource" "install_traefik" {
     user        = var.ssh_user
     private_key = file(var.ssh_private_key_path)
     port        = var.ssh_port
+    timeout     = "30m"
 
     bastion_host        = var.bastion_host
     bastion_user        = var.bastion_user
@@ -88,7 +112,7 @@ EOF
   provisioner "remote-exec" {
     inline = [
       "chmod 600 /tmp/cf_origin_cert.pem /tmp/cf_origin_key.pem",
-      "set -a; . /tmp/traefik.env; set +a; sudo -E /opt/install/scripts/install-traefik.sh; shred -u /tmp/traefik.env 2>/dev/null || rm -f /tmp/traefik.env",
+      "sudo -E ENV_FILE=/tmp/traefik.env /opt/install/scripts/install-traefik.sh; shred -u /tmp/traefik.env 2>/dev/null || rm -f /tmp/traefik.env",
       "shred -u /tmp/cf_origin_cert.pem 2>/dev/null || rm -f /tmp/cf_origin_cert.pem",
       "shred -u /tmp/cf_origin_key.pem 2>/dev/null || rm -f /tmp/cf_origin_key.pem",
     ]
@@ -196,7 +220,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/warp-access.env; set +a; sudo -E /opt/install/scripts/setup-warp-access.sh; shred -u /tmp/warp-access.env 2>/dev/null || rm -f /tmp/warp-access.env",
+      "sudo -E ENV_FILE=/tmp/warp-access.env /opt/install/scripts/setup-warp-access.sh; shred -u /tmp/warp-access.env 2>/dev/null || rm -f /tmp/warp-access.env",
     ]
   }
 }
@@ -223,7 +247,7 @@ resource "null_resource" "install_wstunnel_wireguard" {
 DOMAIN=$(printf '%s' '${base64encode(var.domain)}' | base64 -d)
 WG_HOST=$(printf '%s' '${base64encode(var.wstunnel_domain != "" ? var.wstunnel_domain : "vpn.${var.domain}")}' | base64 -d)
 WSTUNNEL_PREFIX=$(printf '%s' '${base64encode(var.wstunnel_prefix)}' | base64 -d)
-WG_EASY_UI_PASSWORD=$(printf '%s' '${base64encode(var.wg_easy_ui_password)}' | base64 -d)
+WG_EASY_UI_PASSWORD=$(printf '%s' '${base64encode(nonsensitive(var.wg_easy_ui_password))}' | base64 -d)
 EOF
     destination = "/tmp/wstunnel-wireguard.env"
   }
@@ -231,7 +255,7 @@ EOF
   provisioner "remote-exec" {
     inline = [
       "chmod 600 /tmp/wstunnel-wireguard.env",
-      "set -a; . /tmp/wstunnel-wireguard.env; set +a; sudo -E /opt/install/scripts/install-wstunnel-wireguard.sh; shred -u /tmp/wstunnel-wireguard.env 2>/dev/null || rm -f /tmp/wstunnel-wireguard.env",
+      "sudo -E ENV_FILE=/tmp/wstunnel-wireguard.env /opt/install/scripts/install-wstunnel-wireguard.sh; shred -u /tmp/wstunnel-wireguard.env 2>/dev/null || rm -f /tmp/wstunnel-wireguard.env",
     ]
   }
 }
@@ -266,7 +290,7 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/proxy-finalize.env; set +a; sudo -E /opt/install/scripts/finalize-proxy.sh; shred -u /tmp/proxy-finalize.env 2>/dev/null || rm -f /tmp/proxy-finalize.env",
+      "sudo -E ENV_FILE=/tmp/proxy-finalize.env /opt/install/scripts/finalize-proxy.sh; shred -u /tmp/proxy-finalize.env 2>/dev/null || rm -f /tmp/proxy-finalize.env",
     ]
   }
 }

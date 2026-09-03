@@ -24,6 +24,7 @@ locals {
 
     packages = [
       "podman",
+      "oracle-epel-release-el9",
       "podman-compose",
       "firewalld",
       "curl",
@@ -39,9 +40,9 @@ locals {
       "chown -R deploy:deploy /opt/monitoring",
 
       "systemctl enable --now firewalld",
-      "firewall-cmd --permanent --add-port=8428/tcp",  # VictoriaMetrics
-      "firewall-cmd --permanent --add-port=3100/tcp",  # Loki
-      "firewall-cmd --permanent --add-port=3000/tcp",  # Grafana
+      "firewall-cmd --permanent --add-port=8428/tcp", # VictoriaMetrics
+      "firewall-cmd --permanent --add-port=3100/tcp", # Loki
+      "firewall-cmd --permanent --add-port=3000/tcp", # Grafana
       "firewall-cmd --reload",
 
       "touch /var/lib/cloud/instance/boot-finished",

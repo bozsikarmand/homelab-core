@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# Source env file if provided (avoids losing vars through sudo env_reset)
+if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
+  # shellcheck source=/dev/null
+  set -a
+  . "$ENV_FILE"
+  set +a
+fi
+
 GRAFANA_ADMIN_PASSWORD_B64="${GRAFANA_ADMIN_PASSWORD_B64:-}"
 DOMAIN="${DOMAIN:-$(printf '%s' 'bG9jYWw=' | base64 -d)}"
 
@@ -14,7 +22,46 @@ GRAFANA_ADMIN_PASSWORD=$(printf '%s' "$GRAFANA_ADMIN_PASSWORD_B64" | base64 -d 2
   exit 1
 }
 
-mkdir -p /opt/monitoring/{victoriametrics,loki,grafana/{data,provisioning/datasources,provisioning/dashboards}}
+wait_for_dnf_lock() {
+  local attempts=0
+  local max_attempts=60
+  while [[ $attempts -lt $max_attempts ]]; do
+    if ! fuser /var/lib/rpm/.rpm.lock >/dev/null 2>&1 && \
+       ! fuser /var/run/dnf.pid >/dev/null 2>&1 && \
+       ! pgrep -x "dnf" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Waiting for DNF lock... (${attempts}/${max_attempts})"
+    sleep 5
+    attempts=$((attempts + 1))
+  done
+  echo "ERROR: Timed out waiting for DNF lock" >&2
+  return 1
+}
+
+ensure_package() {
+  local pkg="$1"
+  if ! rpm -q "$pkg" >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf install -y "$pkg"
+  fi
+}
+
+ensure_podman() {
+  if ! command -v podman >/dev/null 2>&1; then
+    ensure_package podman
+  fi
+}
+
+ensure_podman_compose() {
+  if ! command -v podman-compose >/dev/null 2>&1; then
+    wait_for_dnf_lock
+    sudo dnf config-manager --enable ol9_developer_EPEL 2>/dev/null || sudo dnf install -y oracle-epel-release-el9
+    sudo dnf install -y podman-compose
+  fi
+}
+
+mkdir -p /opt/monitoring/{victoriametrics,loki,grafana/provisioning/datasources,grafana/provisioning/dashboards}
 chown -R deploy:deploy /opt/monitoring
 
 # Grafana datasource provisioning
@@ -77,19 +124,19 @@ services:
     ports:
       - "8428:8428"
     volumes:
-      - /opt/monitoring/victoriametrics:/victoria-metrics-data:Z
+      - victoriametrics-data:/victoria-metrics-data
       - /opt/monitoring/victoriametrics/scrape.yml:/etc/victoriametrics/scrape.yml:ro,Z
     restart: unless-stopped
 
   loki:
-    image: docker.io/grafana/loki:2.9
+    image: docker.io/grafana/loki:2.9.17
     container_name: loki
     command: ["-config.file=/etc/loki/loki.yml"]
     ports:
       - "3100:3100"
     volumes:
       - /opt/monitoring/loki/loki.yml:/etc/loki/loki.yml:ro,Z
-      - /opt/monitoring/loki/data:/loki:Z
+      - loki-data:/loki
     restart: unless-stopped
 
   grafana:
@@ -102,14 +149,22 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      - /opt/monitoring/grafana/data:/var/lib/grafana:Z
+      - grafana-data:/var/lib/grafana
       - /opt/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro,Z
     depends_on:
       - victoriametrics
       - loki
     restart: unless-stopped
+
+volumes:
+  victoriametrics-data:
+  loki-data:
+  grafana-data:
 EOF
 chown deploy:deploy /opt/monitoring/podman-compose.yml
+
+ensure_podman
+ensure_podman_compose
 
 # Minimal scrape config (self-monitoring + placeholder for orchestrator)
 cat > /opt/monitoring/victoriametrics/scrape.yml <<EOF
@@ -128,7 +183,17 @@ scrape_configs:
 EOF
 chown deploy:deploy /opt/monitoring/victoriametrics/scrape.yml
 
-sudo -u deploy /usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml up -d
+# Rootless podman needs linger enabled and XDG_RUNTIME_DIR for sudo -u deploy
+sudo loginctl enable-linger deploy 2>/dev/null || true
+DEPLOY_UID=$(id -u deploy)
+
+# Pre-pull images so podman-compose does not hang on a slow/intermittent pull.
+for image in docker.io/victoriametrics/victoria-metrics:latest docker.io/grafana/loki:2.9.17 docker.io/grafana/grafana:latest; do
+  echo "Pulling ${image}..."
+  sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman pull --retry 5 "$image"
+done
+
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml up -d
 
 # Wait for services
 for svc in "victoriametrics:8428" "loki:3100" "grafana:3000"; do
@@ -136,17 +201,43 @@ for svc in "victoriametrics:8428" "loki:3100" "grafana:3000"; do
   port=${svc##*:}
   echo "Waiting for ${name} on port ${port}..."
   for i in {1..60}; do
-    if curl -fsS "http://localhost:${port}/" >/dev/null 2>&1 || curl -fsS "http://localhost:${port}/ready" >/dev/null 2>&1; then
+    if curl -fsS --max-time 5 "http://localhost:${port}/" >/dev/null 2>&1 || curl -fsS --max-time 5 "http://localhost:${port}/ready" >/dev/null 2>&1; then
       echo "${name} is ready"
       break
     fi
     sleep 2
     if [[ "$i" -eq 60 ]]; then
       echo "ERROR: ${name} did not become ready" >&2
+      echo "=== podman ps ===" >&2
+      sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman ps --all >&2 || true
+      echo "=== ${name} logs ===" >&2
+      sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman logs "$name" >&2 || true
       exit 1
     fi
   done
 done
+
+# Enable auto-start after host reboot via a systemd user unit
+mkdir -p /home/deploy/.config/systemd/user
+cat > /home/deploy/.config/systemd/user/monitoring-compose.service <<EOF
+[Unit]
+Description=Monitoring podman-compose
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+ExecStart=/usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml up -d
+ExecStop=/usr/bin/podman-compose -f /opt/monitoring/podman-compose.yml down
+
+[Install]
+WantedBy=default.target
+EOF
+chown -R deploy:deploy /home/deploy/.config/systemd/user
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user daemon-reload
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" systemctl --user enable monitoring-compose.service
 
 echo "Monitoring stack installation complete"
 echo "  VictoriaMetrics: http://localhost:8428"

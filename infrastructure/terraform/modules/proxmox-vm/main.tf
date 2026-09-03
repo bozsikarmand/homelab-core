@@ -19,8 +19,10 @@ locals {
   # Determine cloud image checksum (null for images without a published checksum)
   cloud_image_checksum = var.clone_template == null ? var.cloud_image_checksums[var.os_type][var.os_version] : null
 
-  # Generate filename from URL - change .qcow2 to .img for Proxmox compatibility
-  cloud_image_filename = local.cloud_image_url != null ? replace(basename(local.cloud_image_url), ".qcow2", ".img") : null
+  # Generate filename from URL - keep the original extension so Proxmox can detect
+  # the source image format correctly during import (qcow2 images are converted to
+  # raw by the disk file_format setting below).
+  cloud_image_filename = local.cloud_image_url != null ? basename(local.cloud_image_url) : null
 
   # Data disk storage pool defaults to main storage pool
   data_disk_storage = var.data_disk_storage_pool != null ? var.data_disk_storage_pool : var.storage_pool
@@ -36,7 +38,7 @@ locals {
 resource "proxmox_download_file" "cloud_image" {
   count = var.clone_template == null ? 1 : 0
 
-  content_type = "iso"
+  content_type = "import"
   datastore_id = var.cloud_image_datastore
   node_name    = var.target_node
   url          = local.cloud_image_url
@@ -117,7 +119,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
     iothread     = var.disk_iothread
 
     # Use cloud image if not cloning
-    file_id = var.clone_template == null ? proxmox_download_file.cloud_image[0].id : null
+    import_from = var.clone_template == null ? proxmox_download_file.cloud_image[0].id : null
   }
 
   # Data disk (optional)
