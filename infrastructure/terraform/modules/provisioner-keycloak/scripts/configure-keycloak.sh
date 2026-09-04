@@ -167,9 +167,13 @@ OTP_EXEC_ID=$(podman exec keycloak /opt/keycloak/bin/kcadm.sh get \
   "authentication/flows/browser/executions" -r "${REALM}" 2>/dev/null \
   | jq -r '.[] | select(.displayName == "Browser - Conditional OTP") | .id // empty')
 if [[ -n "$OTP_EXEC_ID" ]]; then
+  # The executions endpoint rewrites the whole execution from the given
+  # fields: omitting priority resets it to 0, which moves the OTP sub-flow
+  # BEFORE the username/password form and breaks every login with an
+  # AuthenticationFlowException. Always send the full target state.
   podman exec keycloak /opt/keycloak/bin/kcadm.sh update \
     "authentication/flows/browser/executions" -r "${REALM}" \
-    -b "{\"id\":\"${OTP_EXEC_ID}\",\"requirement\":\"REQUIRED\"}" \
+    -b "{\"id\":\"${OTP_EXEC_ID}\",\"requirement\":\"REQUIRED\",\"priority\":20}" \
     2>/dev/null && echo "Browser OTP flow is REQUIRED." \
     || echo "WARNING: Failed to set OTP flow requirement"
 else
