@@ -24,9 +24,11 @@ terraform-validate:
           - cloud-init-openbao
           - cloud-init-keycloak
           - cloud-init-proxy
+          - cloud-init-infisical
           - provisioner-openbao
           - provisioner-proxy
           - provisioner-keycloak
+          - provisioner-infisical
           - provisioner-gitlab-ce
           - provisioner-gitlab-runner
           - proxmox-vm
