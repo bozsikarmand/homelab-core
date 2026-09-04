@@ -347,7 +347,11 @@ else
   curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
     -H "X-Vault-Token: ${BAO_TOKEN}" \
     -H "Content-Type: application/json" \
-    -d "$(jq -n --arg policy "${APPROLE_NAME}-policy" '{"policies": [$policy], "token_ttl": "1h", "token_max_ttl": "4h"}')"
+    # The orchestrator holds this token in its DB and never renews it, so a
+    # short TTL silently kills every authenticated OpenBao call hours later
+    # (health still passes — sys/health is unauthenticated). Issue long-lived
+    # periodic tokens instead; rotate via the platform's secret rotation.
+    -d "$(jq -n --arg policy "${APPROLE_NAME}-policy" '{"policies": [$policy], "token_ttl": "720h", "token_max_ttl": "720h", "period": "24h"}')"
   echo "AppRole ${APPROLE_NAME} created."
 fi
 
