@@ -140,7 +140,11 @@ fi
   echo "KEYCLOAK_VERSION=${VERSION}"
   echo "KEYCLOAK_ADMIN=${ADMIN_USER}"
   echo "KEYCLOAK_ADMIN_PASSWORD=${ADMIN_PASSWORD}"
-  echo "KC_HOSTNAME=${DOMAIN}"
+  # Behind the Cloudflare Tunnel / Traefik the app is reached over plain
+  # http:8080 internally; Keycloak must be told the public https URL or the
+  # OIDC issuer and redirects come out as http://host:8080 and verification
+  # fails. Keycloak 26 accepts a full URL in KC_HOSTNAME.
+  echo "KC_HOSTNAME=https://${DOMAIN}"
   echo "KC_PROXY_HEADERS=xforwarded"
   echo "KC_HTTP_ENABLED=true"
   echo "KC_HEALTH_ENABLED=true"
