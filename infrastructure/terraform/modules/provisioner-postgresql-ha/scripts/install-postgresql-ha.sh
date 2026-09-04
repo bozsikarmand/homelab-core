@@ -378,8 +378,11 @@ defaults
     option                  tcplog
     option                  dontlognull
     timeout connect         10s
-    timeout client          1m
-    timeout server          1m
+    # Pooled app connections (Keycloak agroal, Prisma) idle between requests;
+    # 1m here silently killed them and every next use failed with
+    # "connection has been closed" (seen mid-OTP-enrollment).
+    timeout client          30m
+    timeout server          30m
 
 frontend postgres_write
     bind *:5433
