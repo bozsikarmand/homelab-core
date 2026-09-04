@@ -63,6 +63,12 @@ ensure_podman_compose() {
 
 mkdir -p /opt/ceph-rgw/data /opt/ceph-rgw/etc
 
+# The ceph demo entrypoint feeds CEPH_DEMO_SECRET_KEY into sed expressions that
+# use '/' as the delimiter, so a secret containing '/' (or '+') aborts the
+# entrypoint and the container crash-loops. Sanitize defensively; deploy
+# generates sed-safe secrets already, this also covers operator-supplied ones.
+DEMO_SECRET_KEY=$(printf '%s' "${RGW_PASSWORD}" | tr '/+' '_-')
+
 # Ceph demo container needs privileged mode and kernel module access, so run it
 # with root podman instead of rootless.
 cat > /opt/ceph-rgw/podman-compose.yml <<EOF
@@ -79,7 +85,7 @@ services:
       - DEMO_SECRETS=/opt/ceph-rgw/etc/secrets.json
       - CEPH_DEMO_UID=${RGW_USER}
       - CEPH_DEMO_ACCESS_KEY=${RGW_USER}
-      - CEPH_DEMO_SECRET_KEY=${RGW_PASSWORD}
+      - CEPH_DEMO_SECRET_KEY=${DEMO_SECRET_KEY}
       - RGW_NAME=rgw.armands.dev
     ports:
       - "8080:8080"
@@ -93,10 +99,10 @@ EOF
 ensure_podman
 ensure_podman_compose
 
-# Persist demo secrets
+# Persist demo secrets (the sanitized secret is the effective S3 credential).
 jq -n \
   --arg user "$RGW_USER" \
-  --arg pass "$RGW_PASSWORD" \
+  --arg pass "$DEMO_SECRET_KEY" \
   '{rgw_user: $user, rgw_password: $pass}' > /opt/ceph-rgw/etc/secrets.json
 chmod 600 /opt/ceph-rgw/etc/secrets.json
 
