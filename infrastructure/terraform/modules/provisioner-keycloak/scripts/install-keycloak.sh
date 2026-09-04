@@ -171,7 +171,11 @@ services:
     command: start
     environment:
       KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}
+      # tcpKeepAlive keeps the rootless-podman NAT entries alive: without it
+      # idle pooled connections are silently dropped and Keycloak fails at
+      # the next use with "connection has been closed" (seen during OTP
+      # enrollment saves).
+      KC_DB_URL: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}?tcpKeepAlive=true
       KC_DB_USERNAME: ${POSTGRES_USER}
       KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
       KC_HOSTNAME: ${KC_HOSTNAME}
