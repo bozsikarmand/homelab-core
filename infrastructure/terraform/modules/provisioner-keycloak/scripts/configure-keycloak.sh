@@ -159,6 +159,23 @@ podman exec keycloak /opt/keycloak/bin/kcadm.sh update "realms/${REALM}" \
   -s 'browserFlow=browser' \
   2>/dev/null || echo "WARNING: Failed to update realm MFA settings"
 
+# requiredCredentials alone does not enforce OTP on Keycloak 26 (it is
+# legacy) — the browser flow's OTP sub-flow must be REQUIRED so every user
+# is prompted to enrol at login.
+echo "Setting browser flow OTP sub-flow to REQUIRED..."
+OTP_EXEC_ID=$(podman exec keycloak /opt/keycloak/bin/kcadm.sh get \
+  "authentication/flows/browser/executions" -r "${REALM}" 2>/dev/null \
+  | jq -r '.[] | select(.displayName == "Browser - Conditional OTP") | .id // empty')
+if [[ -n "$OTP_EXEC_ID" ]]; then
+  podman exec keycloak /opt/keycloak/bin/kcadm.sh update \
+    "authentication/flows/browser/executions" -r "${REALM}" \
+    -b "{\"id\":\"${OTP_EXEC_ID}\",\"requirement\":\"REQUIRED\"}" \
+    2>/dev/null && echo "Browser OTP flow is REQUIRED." \
+    || echo "WARNING: Failed to set OTP flow requirement"
+else
+  echo "WARNING: OTP sub-flow not found in browser flow"
+fi
+
 # Migrate orchestrator admin user to Keycloak realm
 if [[ -n "$ORCHESTRATOR_ADMIN_EMAIL" && -n "$ORCHESTRATOR_ADMIN_PASSWORD" ]]; then
   echo "Creating orchestrator admin user in realm ${REALM}..."
