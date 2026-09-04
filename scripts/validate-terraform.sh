@@ -9,28 +9,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 MODULES_DIR="${REPO_ROOT}/infrastructure/terraform/modules"
 
-MODULES=(
-  cloud-init-base
-  cloud-init-openbao
-  cloud-init-keycloak
-  cloud-init-proxy
-  cloud-init-headscale
-  provisioner-openbao
-  provisioner-openbao-agent
-  provisioner-proxy
-  provisioner-keycloak
-  provisioner-headscale
-  provisioner-tailscale-client
-  provisioner-gitlab-ce
-  provisioner-gitlab-runner
-  provisioner-mysql
-  provisioner-mongodb
-  provisioner-redis
-  provisioner-prometheus
-  provisioner-docs
-  provisioner-infisical
-  proxmox-vm
-)
+# Validate every module directory so the list cannot drift out of sync with
+# the repository (the old hardcoded list kept referencing deleted modules).
+MODULES=()
+while IFS= read -r dir; do
+  MODULES+=("$(basename "$dir")")
+done < <(find "${MODULES_DIR}" -mindepth 1 -maxdepth 1 -type d | sort)
 
 FAILURES=0
 
