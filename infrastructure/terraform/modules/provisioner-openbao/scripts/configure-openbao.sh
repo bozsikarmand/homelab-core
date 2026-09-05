@@ -344,13 +344,15 @@ if curl $CURL_OPTS --fail --max-time 2 "${BAO_ADDR}/v1/auth/approle/role/${APPRO
      -H "X-Vault-Token: ${BAO_TOKEN}" >/dev/null 2>&1; then
   echo "AppRole ${APPROLE_NAME} already exists."
 else
+  # The orchestrator holds this token in its DB and never renews it, so a
+  # short TTL silently kills every authenticated OpenBao call hours later
+  # (health still passes — sys/health is unauthenticated). Issue long-lived
+  # periodic tokens instead; rotate via the platform's secret rotation.
+  # (Comment must stay ABOVE the command — a comment inside a backslash
+  # continuation breaks it and the -d payload never reaches curl.)
   curl $CURL_OPTS -X POST "${BAO_ADDR}/v1/auth/approle/role/${APPROLE_NAME}" \
     -H "X-Vault-Token: ${BAO_TOKEN}" \
     -H "Content-Type: application/json" \
-    # The orchestrator holds this token in its DB and never renews it, so a
-    # short TTL silently kills every authenticated OpenBao call hours later
-    # (health still passes — sys/health is unauthenticated). Issue long-lived
-    # periodic tokens instead; rotate via the platform's secret rotation.
     -d "$(jq -n --arg policy "${APPROLE_NAME}-policy" '{"policies": [$policy], "token_ttl": "720h", "token_max_ttl": "720h", "period": "24h"}')"
   echo "AppRole ${APPROLE_NAME} created."
 fi
