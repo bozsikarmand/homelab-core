@@ -318,6 +318,9 @@ done
 
 # Create admin user and database
 sleep 5
+# Re-assert the superuser password over the local socket so re-runs on an
+# already-initialized node (fresh terraform state) can still authenticate.
+su - postgres -c "psql -c \"ALTER USER ${SUPERUSER_USERNAME} PASSWORD '${SUPERUSER_PASSWORD}';\"" >/dev/null 2>&1 || true
 export PGPASSWORD="$SUPERUSER_PASSWORD"
 /usr/bin/psql \
   -h 127.0.0.1 -U "$SUPERUSER_USERNAME" -d postgres -tc "SELECT 1 FROM pg_roles WHERE rolname='${ADMIN_USERNAME}';" | grep -q 1 || \
