@@ -35,11 +35,12 @@ SSH_OPTS=(
   -o UserKnownHostsFile=/dev/null
   -o ConnectTimeout=10
   -o BatchMode=yes
+  -o IdentitiesOnly=yes
   -i "$SSH_PRIVATE_KEY_PATH"
 )
 
 if [[ -n "$SSH_JUMP_HOST" ]]; then
-  SSH_OPTS+=(-o "ProxyCommand=ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -i $SSH_BASTION_KEY_PATH -W %h:%p $SSH_BASTION_USER@$SSH_JUMP_HOST")
+  SSH_OPTS+=(-o "ProxyCommand=ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o IdentitiesOnly=yes -i $SSH_BASTION_KEY_PATH -W %h:%p $SSH_BASTION_USER@$SSH_JUMP_HOST")
 fi
 
 for i in $(seq 1 60); do
