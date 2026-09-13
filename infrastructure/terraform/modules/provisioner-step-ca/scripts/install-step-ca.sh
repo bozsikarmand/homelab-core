@@ -5,6 +5,7 @@ set -euo pipefail
 if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
   # shellcheck source=/dev/null
   set -a
+  # shellcheck source=/dev/null
   . "$ENV_FILE"
   set +a
 fi
@@ -22,6 +23,7 @@ CA_PASSWORD=$(printf '%s' "$CA_PASSWORD_B64" | base64 -d 2>/dev/null) || {
   echo "ERROR: Failed to decode CA_PASSWORD" >&2
   exit 1
 }
+: "$CA_PASSWORD" # decode-validated above; referenced to document intent
 PROVISIONER_PASSWORD=$(printf '%s' "$PROVISIONER_PASSWORD_B64" | base64 -d 2>/dev/null) || {
   echo "ERROR: Failed to decode PROVISIONER_PASSWORD" >&2
   exit 1

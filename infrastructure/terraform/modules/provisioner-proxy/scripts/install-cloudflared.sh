@@ -71,8 +71,8 @@ log_info "Installing Cloudflare Tunnel (cloudflared) version ${CLOUDFLARED_VERSI
 
 ARCH=$(uname -m)
 case $ARCH in
-    x86_64) CLOUDFLARED_ARCH="amd64"; CLOUDFLARED_RPM_ARCH="x86_64" ;;
-    aarch64) CLOUDFLARED_ARCH="arm64"; CLOUDFLARED_RPM_ARCH="aarch64" ;;
+    x86_64) CLOUDFLARED_RPM_ARCH="x86_64" ;;
+    aarch64) CLOUDFLARED_RPM_ARCH="aarch64" ;;
     *) log_error "Unsupported architecture: $ARCH"; exit 1 ;;
 esac
 

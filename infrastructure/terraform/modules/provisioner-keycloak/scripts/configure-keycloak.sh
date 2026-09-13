@@ -7,6 +7,7 @@ set -euo pipefail
 if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
   # shellcheck source=/dev/null
   set -a
+  # shellcheck source=/dev/null
   . "$ENV_FILE"
   set +a
 fi

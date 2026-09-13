@@ -8,11 +8,11 @@ set -euo pipefail
 if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
   # shellcheck source=/dev/null
   set -a
+  # shellcheck source=/dev/null
   . "$ENV_FILE"
   set +a
 fi
 
-RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'

@@ -102,7 +102,7 @@ sudo systemctl enable --now mongod
 
 # --- Wait for readiness ---
 log_info "Waiting for MongoDB to accept connections..."
-for i in $(seq 1 60); do
+for _ in $(seq 1 60); do
   if sudo podman exec mongod mongosh --quiet --eval 'db.runCommand({ ping: 1 })' 2>/dev/null | grep -q 'ok: 1'; then
     log_success "MongoDB is up (version ${MONGODB_VERSION}, port 27017)"
     sudo touch "$IDEMPOTENCY_MARKER"

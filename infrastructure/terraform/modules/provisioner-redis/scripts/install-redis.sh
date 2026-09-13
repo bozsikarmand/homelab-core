@@ -114,7 +114,7 @@ sudo systemctl enable --now redis
 
 # --- Wait for readiness ---
 log_info "Waiting for Redis to answer PING..."
-for i in $(seq 1 30); do
+for _ in $(seq 1 30); do
   if sudo podman exec redis redis-cli -a "$REDIS_PASSWORD" --no-auth-warning PING 2>/dev/null | grep -q PONG; then
     log_success "Redis is up (version ${REDIS_VERSION}, port 6379)"
     sudo touch "$IDEMPOTENCY_MARKER"

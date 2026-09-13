@@ -5,6 +5,7 @@ set -euo pipefail
 if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
   # shellcheck source=/dev/null
   set -a
+  # shellcheck source=/dev/null
   . "$ENV_FILE"
   set +a
 fi
@@ -166,7 +167,7 @@ ensure_package redis
 
 wait_for_redis() {
   local port="$1"
-  for i in {1..60}; do
+  for _ in {1..60}; do
     if redis-cli -h "$SELF_IP" -p "$port" -a "$REDIS_PASSWORD" ping 2>/dev/null | grep -q PONG; then
       echo "Redis on port $port is ready"
       return 0

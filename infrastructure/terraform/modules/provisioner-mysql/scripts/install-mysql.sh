@@ -108,7 +108,7 @@ sudo systemctl enable --now mysqld
 
 # --- Wait for readiness ---
 log_info "Waiting for MySQL to accept connections..."
-for i in $(seq 1 60); do
+for _ in $(seq 1 60); do
   if sudo podman exec mysqld mysqladmin ping --silent 2>/dev/null; then
     log_success "MySQL is up (version ${MYSQL_VERSION}, port 3306)"
     sudo touch "$IDEMPOTENCY_MARKER"

@@ -5,6 +5,7 @@ set -euo pipefail
 if [[ -n "${ENV_FILE:-}" && -f "$ENV_FILE" ]]; then
   # shellcheck source=/dev/null
   set -a
+  # shellcheck source=/dev/null
   . "$ENV_FILE"
   set +a
 fi
@@ -57,6 +58,7 @@ fi
 
 # Generate a random etcd password for the etcd user (not exposed)
 ETCD_PASSWORD=$(openssl rand -base64 32)
+: "${ETCD_PASSWORD}" # generated for future etcd user setup; referenced to document intent
 
 # Ensure required users and packages exist (cloud-init may not have finished)
 wait_for_dnf_lock() {
