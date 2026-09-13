@@ -12,7 +12,11 @@ variables:
 # ---------------------------------------------------------------------------
 terraform-validate:
   stage: validate
-  image: ghcr.io/opentofu/opentofu:${TOFU_VERSION}
+  image:
+    name: ghcr.io/opentofu/opentofu:${TOFU_VERSION}
+    # The image ships ENTRYPOINT ["tofu"]; without clearing it the job script
+    # is passed as arguments to tofu and every step fails instantly.
+    entrypoint: [""]
   tags:
     - homelab
     - podman
@@ -39,7 +43,11 @@ terraform-validate:
 
 terraform-fmt:
   stage: validate
-  image: ghcr.io/opentofu/opentofu:${TOFU_VERSION}
+  image:
+    name: ghcr.io/opentofu/opentofu:${TOFU_VERSION}
+    # The image ships ENTRYPOINT ["tofu"]; without clearing it the job script
+    # is passed as arguments to tofu and every step fails instantly.
+    entrypoint: [""]
   tags:
     - homelab
     - podman
@@ -48,7 +56,9 @@ terraform-fmt:
 
 tflint:
   stage: validate
-  image: ghcr.io/terraform-linters/tflint:v${TFLINT_VERSION}
+  image:
+    name: ghcr.io/terraform-linters/tflint:v${TFLINT_VERSION}
+    entrypoint: [""]
   tags:
     - homelab
     - podman
@@ -102,7 +112,9 @@ provisioner-lint:
 
 shellcheck:
   stage: validate
-  image: koalaman/shellcheck-alpine:latest
+  image:
+    name: koalaman/shellcheck-alpine:latest
+    entrypoint: [""]
   tags:
     - homelab
     - podman
