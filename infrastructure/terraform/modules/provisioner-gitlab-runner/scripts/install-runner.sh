@@ -296,7 +296,12 @@ WantedBy=multi-user.target
 EOF
 
   systemctl daemon-reload
-  systemctl enable --now gitlab-runner
+  systemctl enable gitlab-runner
+  # The RPM postinstall/preset starts the package's own unit (system user,
+  # empty /etc/gitlab-runner/config.toml) before this unit file is written.
+  # `enable --now` would be a no-op on the already-running package process,
+  # leaving our deploy-user runner never started — always restart.
+  systemctl restart gitlab-runner
 }
 
 verify_runner() {
