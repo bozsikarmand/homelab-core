@@ -1,3 +1,7 @@
+terraform {
+  required_version = ">= 1.5.0"
+}
+
 # Cloud-init payload for Ceph RGW object storage (single-node demo mode).
 #
 # Uses the ceph/daemon demo container to provide a functional S3-compatible

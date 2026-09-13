@@ -1,0 +1,12 @@
+# Example remote backend for the prod environment (F-HC-P2d-001 / P6-001).
+# Copy to backend.tf and fill in per-environment values. State is encrypted
+# at rest and locked via DynamoDB (or a compatible S3-locking endpoint).
+terraform {
+  backend "s3" {
+    bucket         = "homelab-terraform-state-prod"
+    key            = "<STACK>/terraform.tfstate"
+    region         = "eu-central-1"
+    encrypt        = true
+    dynamodb_table = "homelab-terraform-locks"
+  }
+}

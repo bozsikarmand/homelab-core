@@ -1,3 +1,7 @@
+terraform {
+  required_version = ">= 1.5.0"
+}
+
 # Cloud-init payload for the centralized monitoring stack.
 #
 # Runs VictoriaMetrics (metrics), Loki (logs) and Grafana (visualisation) as

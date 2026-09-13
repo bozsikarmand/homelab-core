@@ -1,8 +1,9 @@
 terraform {
+  required_version = ">= 1.5.0"
   required_providers {
     null = {
       source  = "hashicorp/null"
-      version = ">= 3.0"
+      version = "3.3.0"
     }
   }
 }
@@ -50,7 +51,7 @@ resource "null_resource" "upload_scripts" {
   provisioner "remote-exec" {
     inline = [
       "sudo mkdir -p /opt/install/scripts",
-      "sudo chown -R ${var.ssh_user}:${var.ssh_user} /opt/install",
+      "sudo chown -R $(id -un):$(id -un) /opt/install",
     ]
   }
 

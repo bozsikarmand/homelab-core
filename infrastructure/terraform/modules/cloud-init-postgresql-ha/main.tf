@@ -1,3 +1,7 @@
+terraform {
+  required_version = ">= 1.5.0"
+}
+
 # Cloud-init payload for PostgreSQL HA (Patroni + etcd + HAProxy) VM.
 #
 # Designed for enterprise deployments: runs on Oracle Linux 9, creates the

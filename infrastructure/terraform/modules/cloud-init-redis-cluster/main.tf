@@ -1,3 +1,7 @@
+terraform {
+  required_version = ">= 1.5.0"
+}
+
 # Cloud-init payload for a Redis Cluster node.
 #
 # Each node runs two Redis instances: one master (6379) and one replica (6380).
