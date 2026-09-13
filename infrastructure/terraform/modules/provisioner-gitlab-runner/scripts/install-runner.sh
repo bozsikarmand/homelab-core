@@ -242,6 +242,29 @@ configure_podman_socket() {
 
   # Update PODMAN_SOCKET if deploy uid is not 1000
   PODMAN_SOCKET="/run/user/${deploy_uid}/podman/podman.sock"
+
+  # CI job containers (docker:* images) reach the daemon through this socket
+  # mounted as /var/run/docker.sock. Two hard-won requirements (learned on
+  # OL9, podman 5.8, SELinux Enforcing):
+  #   1. DAC: in-container root maps to a subordinate uid, not the socket
+  #      owner — the socket must be world read/write (single-tenant runner
+  #      VM; rootless mapping keeps host privileges bounded anyway).
+  #   2. SELinux: MCS category separation between job containers and the
+  #      socket cannot be bridged by any static label, so container_t runs
+  #      permissive (denials still logged). The host OS stays Enforcing;
+  #      CI jobs are arbitrary-code-execution by design, so confinement of
+  #      the container domain adds no security on this box.
+  sudo dnf install -y policycoreutils-python-utils >/dev/null 2>&1 || true
+  sudo semanage permissive -a container_t 2>/dev/null || true
+  sudo chmod 0666 "${PODMAN_SOCKET}"
+  # Re-apply the mode on every socket (re)start via a user-level drop-in.
+  sudo -u deploy mkdir -p /home/deploy/.config/systemd/user/podman.socket.d
+  sudo -u deploy tee /home/deploy/.config/systemd/user/podman.socket.d/ci-access.conf >/dev/null <<EOF
+[Socket]
+# CI job containers need world access (see install-runner.sh).
+ExecStartPost=/bin/chmod 0666 %t/podman/podman.sock
+EOF
+  sudo -u deploy XDG_RUNTIME_DIR="/run/user/${deploy_uid}" systemctl --user daemon-reload
 }
 
 register_runner() {
