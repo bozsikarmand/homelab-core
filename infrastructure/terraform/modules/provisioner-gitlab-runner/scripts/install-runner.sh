@@ -168,7 +168,9 @@ register_runner() {
   # Unregister any existing runner with same description
   su - deploy -c "gitlab-runner unregister --name '${DESCRIPTION}'" || true
 
-  # Register new runner
+  # Register new runner. The podman socket is bind-mounted into every job
+  # container as /var/run/docker.sock so CI jobs using a docker:* image
+  # (image builds, cosign, trivy) can talk to the host's rootless podman.
   su - deploy -c "gitlab-runner register \
     --non-interactive \
     --url '${GITLAB_URL}' \
@@ -176,6 +178,7 @@ register_runner() {
     --executor docker \
     --docker-image '${DOCKER_IMAGE}' \
     --docker-host 'unix://${PODMAN_SOCKET}' \
+    --docker-volumes '${PODMAN_SOCKET}:/var/run/docker.sock' \
     --docker-privileged false \
     --description '${DESCRIPTION}' \
     --tag-list '${TAGS}' \
