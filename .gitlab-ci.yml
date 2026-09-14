@@ -110,6 +110,16 @@ provisioner-lint:
   script:
     - python3 scripts/lint-provisioners.py --deploy-only
 
+# Unit tests for the checker tooling itself (unittest, no extra deps).
+python-tests:
+  stage: validate
+  image: python:3-alpine
+  tags:
+    - homelab
+    - podman
+  script:
+    - python3 -m unittest discover -s tests -v
+
 shellcheck:
   stage: validate
   image:
