@@ -337,12 +337,59 @@ verify_runner() {
   fi
 }
 
+
+install_storage_maintenance() {
+  echo "Installing runner storage maintenance (weekly podman prune)..."
+
+  # Per-commit CI images accumulate on the rootless podman store until
+  # builds fail with "no space left on device" during image export
+  # (observed 2026-09-15: 94% full root FS). The orchestrator repo prunes
+  # pre-build via scripts/ci-storage-guard.sh; this timer is the weekly
+  # belt-and-braces that also reclaims build cache and volumes.
+  cat >/usr/local/sbin/runner-storage-prune.sh <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+deploy_uid=$(id -u deploy)
+echo "=== runner-storage-prune $(date -Is) ==="
+df -h / | tail -1
+sudo -u deploy XDG_RUNTIME_DIR="/run/user/${deploy_uid}" \
+  podman system prune -a -f || echo "WARNING: podman prune failed"
+df -h / | tail -1
+SCRIPT
+  chmod 0755 /usr/local/sbin/runner-storage-prune.sh
+
+  cat >/etc/systemd/system/runner-storage-prune.service <<'UNIT'
+[Unit]
+Description=Reclaim the CI runner rootless podman storage
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/runner-storage-prune.sh
+UNIT
+
+  cat >/etc/systemd/system/runner-storage-prune.timer <<'UNIT'
+[Unit]
+Description=Weekly CI runner storage prune (Sunday 04:00)
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+  systemctl daemon-reload
+  systemctl enable --now runner-storage-prune.timer
+}
+
 main() {
   install_deps
   install_gitlab_runner
   configure_podman_socket
   register_runner
   install_systemd_service
+  install_storage_maintenance
   verify_runner
   echo "GitLab Runner deployed successfully"
 }
