@@ -161,6 +161,22 @@ class TestModuleStructure(unittest.TestCase):
                         missing.append(f"{module.name}: {match}")
         self.assertEqual(missing, [])
 
+
+    def test_cloud_init_user_data_is_marked_and_hardened(self):
+        offenders = []
+        for module in module_dirs():
+            if not module.name.startswith("cloud-init-"):
+                continue
+            combined = "".join(tf.read_text() for tf in module.glob("*.tf"))
+            if 'output "user_data"' not in combined:
+                continue
+            if "#cloud-config" not in combined:
+                offenders.append(f"{module.name}: user_data missing the #cloud-config header")
+            # password login must stay disabled wherever a password hash is set
+            if "password_hash" in combined and "ssh_pwauth" not in combined:
+                offenders.append(f"{module.name}: password_hash without ssh_pwauth control")
+        self.assertEqual(offenders, [])
+
     def test_no_plaintext_secret_defaults(self):
         offenders = []
         default_re = re.compile(r'default\s*=\s*"([^"]+)"')
