@@ -136,7 +136,7 @@ services:
       retries: 5
 
   infisical:
-    image: docker.io/infisical/infisical:latest
+    image: docker.io/infisical/infisical:v0.165.12
     container_name: infisical-app
     restart: always
     depends_on:

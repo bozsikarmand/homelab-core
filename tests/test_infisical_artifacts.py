@@ -121,6 +121,10 @@ class TestComposeArtifact(unittest.TestCase):
         self.assertIn("docker.io/library/postgres:14-alpine", self.compose)
         self.assertIn("docker.io/library/redis:7-alpine", self.compose)
 
+    def test_infisical_image_pinned(self):
+        self.assertIn("docker.io/infisical/infisical:v0.165.12", self.compose)
+        self.assertNotIn("infisical:latest", self.compose)
+
     def test_redis_requires_password(self):
         self.assertIn("redis-server --requirepass ${REDIS_PASSWORD}", self.compose)
 

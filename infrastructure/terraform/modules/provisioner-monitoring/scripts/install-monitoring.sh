@@ -116,7 +116,7 @@ cat > /opt/monitoring/podman-compose.yml <<EOF
 version: "3.8"
 services:
   victoriametrics:
-    image: docker.io/victoriametrics/victoria-metrics:latest
+    image: docker.io/victoriametrics/victoria-metrics:v1.152.0
     container_name: victoriametrics
     command:
       - "--promscrape.config=/etc/victoriametrics/scrape.yml"
@@ -141,7 +141,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: docker.io/grafana/grafana:latest
+    image: docker.io/grafana/grafana:13.2.2
     container_name: grafana
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
@@ -189,7 +189,7 @@ sudo loginctl enable-linger deploy 2>/dev/null || true
 DEPLOY_UID=$(id -u deploy)
 
 # Pre-pull images so podman-compose does not hang on a slow/intermittent pull.
-for image in docker.io/victoriametrics/victoria-metrics:latest docker.io/grafana/loki:2.9.17 docker.io/grafana/grafana:latest; do
+for image in docker.io/victoriametrics/victoria-metrics:v1.152.0 docker.io/grafana/loki:2.9.17 docker.io/grafana/grafana:13.2.2; do
   echo "Pulling ${image}..."
   sudo -u deploy XDG_RUNTIME_DIR="/run/user/${DEPLOY_UID}" /usr/bin/podman pull --retry 5 "$image"
 done

@@ -104,6 +104,11 @@ class TestComposeArtifact(unittest.TestCase):
     def test_loki_image_pinned(self):
         self.assertIn("docker.io/grafana/loki:2.9.17", self.compose)
 
+    def test_victoriametrics_and_grafana_images_pinned(self):
+        self.assertIn("docker.io/victoriametrics/victoria-metrics:v1.152.0", self.compose)
+        self.assertIn("docker.io/grafana/grafana:13.2.2", self.compose)
+        self.assertNotIn(":latest", self.compose)
+
     def test_grafana_hardening(self):
         self.assertIn("GF_SECURITY_ADMIN_PASSWORD: grafana-pw", self.compose)
         self.assertIn('GF_USERS_ALLOW_SIGN_UP: "false"', self.compose)

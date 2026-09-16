@@ -107,6 +107,31 @@ class TestShellScripts(unittest.TestCase):
                     offenders.append(f"{script.relative_to(ROOT)}:{lineno}: {line.strip()}")
         self.assertEqual(offenders, [])
 
+    def test_no_floating_container_tags(self):
+        # Container images must be pinned to an exact version — floating tags
+        # (:latest et al.) make deployments non-reproducible and pull
+        # unreviewed code onto fresh VMs. Same rule as the orchestrator's
+        # scripts/verify-pinning.mjs for the service catalogue.
+        FLOATING = {"latest", "stable", "edge", "main", "master", "nightly", "head", "dev", "slim"}
+        image_re = re.compile(
+            r"(docker\.io/|ghcr\.io/|registry\.gitlab\.com/)?([\w.-]+/[\w.-]+):([\w][\w.-]*)"
+        )
+        offenders = []
+        files = list(shell_scripts()) + sorted(MODULES_DIR.rglob("*.tf"))
+        for path in files:
+            for lineno, line in enumerate(non_comment_lines(path), 1):
+                if not re.search(r"\bimage\b|docker\.io|ghcr\.io", line, re.I):
+                    continue
+                for match in image_re.finditer(line):
+                    tag = match.group(3)
+                    if tag.startswith("$") or tag.startswith("{"):
+                        continue  # pinned via an input variable (validated elsewhere)
+                    if tag.lower() in FLOATING:
+                        offenders.append(
+                            f"{path.relative_to(ROOT)}:{lineno}: floating tag '{tag}': {line.strip()}"
+                        )
+        self.assertEqual(offenders, [])
+
 
 class TestModuleStructure(unittest.TestCase):
     def test_modules_have_main_tf(self):
