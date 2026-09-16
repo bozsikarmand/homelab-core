@@ -21,6 +21,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+NODE_AVAILABLE = shutil.which("node") is not None
+
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 
@@ -29,6 +31,8 @@ class VerifyScriptCase(unittest.TestCase):
     script_name = ""
 
     def setUp(self):
+        if not NODE_AVAILABLE:
+            self.skipTest("node not installed")
         self.tmp = Path(tempfile.mkdtemp(prefix="hc-verify-"))
         scripts_dir = self.tmp / "scripts"
         scripts_dir.mkdir(parents=True)

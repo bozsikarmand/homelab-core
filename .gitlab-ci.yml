@@ -118,6 +118,10 @@ python-tests:
     - homelab
     - podman
   script:
+    # The tests shell out to the provisioner scripts (bash), the redis-cluster
+    # gate (jq), GNU base64 for the decode-failure contracts (coreutils) and
+    # the verify-*.mjs checkers (nodejs) — none ship in the python image.
+    - apk add --no-cache bash jq coreutils nodejs
     - python3 -m unittest discover -s tests -v
 
 shellcheck:
