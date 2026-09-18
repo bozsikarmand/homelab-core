@@ -60,9 +60,9 @@ class TestRequiredEnv(unittest.TestCase):
 
 class TestInputValidation(unittest.TestCase):
     def test_invalid_vm_ip_rejected(self):
-        # note: the validator regex is intentionally shape-only (999 octets
-        # pass) — semantic range checks are ssh's job
-        for bad in ("10.0.0", "10.0.0.1;id", "example.com"):
+        # semantic IPv4 validation: octet overflow and leading zeros are
+        # rejected too, so ssh never burns ~10 minutes in its retry loop
+        for bad in ("999.1.1.1", "256.1.1.1", "01.2.3.4", "10.0.0", "10.0.0.1;id", "example.com"):
             result = run_script({"VM_IP": bad})
             self.assertNotEqual(result.returncode, 0, bad)
             self.assertIn("Invalid VM_IP", result.stderr)

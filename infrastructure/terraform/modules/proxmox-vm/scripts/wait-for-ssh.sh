@@ -12,8 +12,10 @@ SSH_JUMP_HOST="${SSH_JUMP_HOST:-}"
 SSH_BASTION_USER="${SSH_BASTION_USER:-root}"
 SSH_BASTION_KEY_PATH="${SSH_BASTION_KEY_PATH:-$SSH_PRIVATE_KEY_PATH}"
 
-# Validate inputs before use.
-if [[ ! "$VM_IP" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+# Validate inputs before use. The IP regex is semantic (0-255 octets),
+# not just shape: a malformed IP would otherwise send ssh into its
+# 60-attempt retry loop and stall the terraform apply for ~10 minutes.
+if [[ ! "$VM_IP" =~ ^(([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\.){3}([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])$ ]]; then
   echo "Invalid VM_IP: $VM_IP" >&2
   exit 1
 fi
