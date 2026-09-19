@@ -113,6 +113,9 @@ class TestShellScripts(unittest.TestCase):
         # unreviewed code onto fresh VMs. Same rule as the orchestrator's
         # scripts/verify-pinning.mjs for the service catalogue.
         FLOATING = {"latest", "stable", "edge", "main", "master", "nightly", "head", "dev", "slim"}
+        # compound forms too: latest-pacific, debian-stable, nightly-build, ...
+        FLOATING_PREFIXES = ("latest-", "stable-", "edge-", "nightly-")
+        FLOATING_SUFFIXES = ("-latest", "-stable", "-edge")
         image_re = re.compile(
             r"(docker\.io/|ghcr\.io/|registry\.gitlab\.com/)?([\w.-]+/[\w.-]+):([\w][\w.-]*)"
         )
@@ -122,11 +125,18 @@ class TestShellScripts(unittest.TestCase):
             for lineno, line in enumerate(non_comment_lines(path), 1):
                 if not re.search(r"\bimage\b|docker\.io|ghcr\.io", line, re.I):
                     continue
+                if "@sha256:" in line:
+                    continue  # digest-pinned references are fully reproducible
                 for match in image_re.finditer(line):
                     tag = match.group(3)
                     if tag.startswith("$") or tag.startswith("{"):
                         continue  # pinned via an input variable (validated elsewhere)
-                    if tag.lower() in FLOATING:
+                    tag_l = tag.lower()
+                    if (
+                        tag_l in FLOATING
+                        or tag_l.startswith(FLOATING_PREFIXES)
+                        or tag_l.endswith(FLOATING_SUFFIXES)
+                    ):
                         offenders.append(
                             f"{path.relative_to(ROOT)}:{lineno}: floating tag '{tag}': {line.strip()}"
                         )

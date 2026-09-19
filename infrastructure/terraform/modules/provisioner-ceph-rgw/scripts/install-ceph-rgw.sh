@@ -76,7 +76,10 @@ cat > /opt/ceph-rgw/podman-compose.yml <<EOF
 version: "3.8"
 services:
   ceph-demo:
-    image: docker.io/ceph/daemon:latest-pacific
+    # digest pin: what the latest-pacific tag pointed at on 2026-09-19
+    # (the tag itself has not moved since 2021-08; no immutable version
+    #    tags exist for the pacific line of ceph/daemon)
+    image: docker.io/ceph/daemon@sha256:261bbe628f4b438f5bf10de5a8ee05282f2697a5a2cb7ff7668f776b61b9d586
     container_name: ceph-rgw
     privileged: true
     environment:
@@ -108,7 +111,7 @@ jq -n \
 chmod 600 /opt/ceph-rgw/etc/secrets.json
 
 # Pull image explicitly with retries; Ceph demo image is large.
-/usr/bin/podman pull --retry 5 docker.io/ceph/daemon:latest-pacific
+/usr/bin/podman pull --retry 5 docker.io/ceph/daemon@sha256:261bbe628f4b438f5bf10de5a8ee05282f2697a5a2cb7ff7668f776b61b9d586
 
 /usr/bin/podman-compose -f /opt/ceph-rgw/podman-compose.yml up -d  # lint-ignore: rootless
 
