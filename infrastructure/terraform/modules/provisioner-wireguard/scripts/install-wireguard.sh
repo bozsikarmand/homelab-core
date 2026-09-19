@@ -47,7 +47,16 @@ ensure_package() {
   local pkg="$1"
   if ! rpm -q "$pkg" >/dev/null 2>&1; then
     wait_for_dnf_lock
-    sudo dnf install -y "$pkg"
+    # dnf/rpm occasionally segfaults during interpreter teardown AFTER a
+    # completed transaction (observed: exit 139 right after kernel-uek-modules
+    # + linux-firmware on OL9 UEK). Trust the rpm db over the exit code —
+    # a genuinely failed install leaves no trace in the db and still fails.
+    sudo dnf install -y "$pkg" || {
+      rpm -q "$pkg" >/dev/null 2>&1 || {
+        echo "ERROR: failed to install $pkg" >&2
+        exit 1
+      }
+    }
   fi
 }
 

@@ -72,6 +72,16 @@ class TestObfuscatedDefaults(unittest.TestCase):
         self.assertEqual(self.decoded_default("SERVER_IP"), "10.200.200.1")
 
 
+class TestEnsurePackageSegfaultTolerance(unittest.TestCase):
+    def test_dnf_exit_139_after_successful_transaction_is_tolerated(self):
+        # dnf segfaults during teardown on OL9 UEK after big transactions;
+        # the installer must trust the rpm db instead of the exit code
+        content = INSTALLER.read_text()
+        self.assertIn('sudo dnf install -y "$pkg" || {', content)
+        self.assertIn('rpm -q "$pkg" >/dev/null 2>&1 || {', content)
+        self.assertIn("ERROR: failed to install $pkg", content)
+
+
 class TestKernelModuleFallback(unittest.TestCase):
     def test_uek_images_get_uek_modules(self):
         content = INSTALLER.read_text()
