@@ -69,7 +69,11 @@ fi
 K3S_VERSION="v1.36.3+k3s1"
 if [[ ! -x /usr/local/bin/k3s ]]; then
   echo "Installing k3s ${K3S_VERSION}..."
-  curl -fsSL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" INSTALL_K3S_EXEC="server --disable traefik --disable-network-policy" K3S_KUBECONFIG_MODE=644 sh -
+  # The installer exits non-zero when the FIRST systemd start hiccups (slow
+  # first bootstrap on a fresh VM) even though the k3s unit's Restart=always
+  # recovers moments later. The kubectl readiness loop below is the real
+  # gate — never abort provisioning on the installer's exit code alone.
+  curl -fsSL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" INSTALL_K3S_EXEC="server --disable traefik --disable-network-policy" K3S_KUBECONFIG_MODE=644 sh - || true
 fi
 
 # Ensure the kubeconfig is readable by the deploy user after restarts

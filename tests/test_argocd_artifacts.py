@@ -53,6 +53,11 @@ class TestPinnedVersions(unittest.TestCase):
         self.assertIn('INSTALL_K3S_VERSION="${K3S_VERSION}"', content)
         self.assertIn("server --disable traefik --disable-network-policy", content)
 
+    def test_installer_exit_code_does_not_abort_provisioning(self):
+        # the k3s installer exits non-zero on a first-start hiccup even while
+        # Restart=always recovers; the kubectl readiness loop is the gate
+        self.assertIn("K3S_KUBECONFIG_MODE=644 sh - || true", INSTALLER.read_text())
+
     def test_argocd_version_pinned_with_server_side_apply(self):
         content = INSTALLER.read_text()
         self.assertIn('ARGOCD_VERSION="v3.5.1"', content)
