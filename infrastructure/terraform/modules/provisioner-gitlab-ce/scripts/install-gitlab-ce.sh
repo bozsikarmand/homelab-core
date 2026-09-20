@@ -204,7 +204,14 @@ install_deps() {
   echo "Installing dependencies..."
   if [[ "$ID" == "ol" || "$ID" == "centos" || "$ID" == "rhel" || "$ID" == "rocky" || "$ID" == "almalinux" ]]; then
     dnf config-manager --enable ol9_developer_EPEL || dnf install -y oracle-epel-release-el9
-    dnf install -y podman podman-compose firewalld curl jq
+    # dnf/rpm occasionally segfaults during teardown after a completed
+    # transaction (observed on OL9 UEK, exit 139) — trust the rpm db.
+    dnf install -y podman podman-compose firewalld curl jq || {
+      rpm -q podman podman-compose firewalld curl jq >/dev/null 2>&1 || {
+        echo "ERROR: failed to install GitLab CE dependencies" >&2
+        exit 1
+      }
+    }
   elif [[ "$ID" == "debian" || "$ID" == "ubuntu" ]]; then
     apt-get update
     apt-get install -y podman podman-compose firewalld curl jq
@@ -359,9 +366,16 @@ wait_for_gitlab() {
 configure_backup() {
   echo "Configuring GitLab CE backup..."
 
-  # Install Restic if remote backup is configured
+  # Install Restic if remote backup is configured — a silent miss here
+  # would leave the VM without offsite backups, so verify via the rpm db
+  # (dnf can exit non-zero from a teardown segfault after succeeding).
   if [[ -n "$RESTIC_REPOSITORY" ]]; then
-    dnf install -y restic || true
+    dnf install -y restic || {
+      rpm -q restic >/dev/null 2>&1 || {
+        echo "ERROR: restic installation failed; offsite backups would be silently missing" >&2
+        exit 1
+      }
+    }
   fi
 
   # Copy backup script to host
