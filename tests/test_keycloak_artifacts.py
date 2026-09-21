@@ -124,6 +124,16 @@ class TestPermanentRealmAdminContract(unittest.TestCase):
         self.assertIn('add-roles -r "${REALM}"', content)
 
 
+    def test_keycloak_26_bootstrap_admin_env_names(self):
+        # KEYCLOAK_ADMIN(_PASSWORD) env vars were REMOVED in Keycloak 26 —
+        # with them the container starts with NO bootstrap admin and every
+        # kcadm login fails with invalid_user_credentials.
+        content = INSTALLER.read_text()
+        self.assertIn("KC_BOOTSTRAP_ADMIN_USERNAME", content)
+        self.assertIn("KC_BOOTSTRAP_ADMIN_PASSWORD", content)
+        self.assertNotIn("KEYCLOAK_ADMIN", content)
+
+
 class TestConfigureValidators(unittest.TestCase):
     def assertAccepted(self, function: str, *args: str):
         result = run_function(CONFIGURER, function, list(args))
