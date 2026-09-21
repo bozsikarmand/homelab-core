@@ -126,6 +126,13 @@ class TestComposeArtifact(unittest.TestCase):
             .replace("${ADMIN_PASSWORD}", "s3cr3t")
         )
 
+    def test_os_release_source_preserves_the_gitlab_version(self):
+        # sourcing /etc/os-release must not clobber VERSION with the OS
+        # version (VERSION="9.8" on OL9.8 → gitlab/gitlab-ce:9.8)
+        content = INSTALLER.read_text()
+        self.assertIn('_SAVED_GITLAB_VERSION="$VERSION"', content)
+        self.assertIn('VERSION="$_SAVED_GITLAB_VERSION"', content)
+
     def test_image_is_pinned_and_named(self):
         self.assertIn("image: gitlab/gitlab-ce:17.4.0", self.compose)
         self.assertIn("container_name: gitlab-ce", self.compose)

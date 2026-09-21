@@ -194,7 +194,13 @@ fi
 
 # Detect OS
 if [[ -f /etc/os-release ]]; then
+  # /etc/os-release exports VERSION (e.g. VERSION="9.8" on OL9.8) — sourcing
+  # it as-is would CLOBBER the pinned GitLab image version and the compose
+  # file would reference gitlab/gitlab-ce:9.8. Preserve it explicitly.
+  _SAVED_GITLAB_VERSION="$VERSION"
   source /etc/os-release
+  VERSION="$_SAVED_GITLAB_VERSION"
+  unset _SAVED_GITLAB_VERSION
 else
   echo "ERROR: Cannot detect OS"
   exit 1
