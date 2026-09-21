@@ -124,9 +124,13 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      # Propagate the installer's exit code: the trailing cleanup must not
-      # mask a failure as success (the keycloak module's rc=$? pattern).
-      "set -a; . /tmp/gitlab-ce.env; set +a; sudo /opt/install/scripts/install-gitlab-ce.sh; rc=$?; shred -u /tmp/gitlab-ce.env 2>/dev/null || rm -f /tmp/gitlab-ce.env; exit $rc",
+      # -E is REQUIRED: sudo's env_reset would drop ADMIN_PASSWORD_B64 and
+      # the other sourced env vars, and the installer would see an empty
+      # environment ("admin password is required"). The keycloak module
+      # already runs with sudo -E for the same reason.
+      # Also propagate the installer's exit code: the trailing cleanup must
+      # not mask a failure as success.
+      "set -a; . /tmp/gitlab-ce.env; set +a; sudo -E /opt/install/scripts/install-gitlab-ce.sh; rc=$?; shred -u /tmp/gitlab-ce.env 2>/dev/null || rm -f /tmp/gitlab-ce.env; exit $rc",
     ]
   }
 }
