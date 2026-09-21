@@ -21,6 +21,9 @@ KEYCLOAK_DIR = (
 )
 INSTALLER = KEYCLOAK_DIR / "install-keycloak.sh"
 CONFIGURER = KEYCLOAK_DIR / "configure-keycloak.sh"
+MODULE_MAIN_TF = (
+    ROOT / "infrastructure" / "terraform" / "modules" / "provisioner-keycloak" / "main.tf"
+)
 
 VARS = {
     "KEYCLOAK_VERSION": "26.0.5",
@@ -102,6 +105,23 @@ class TestExternalDbCompose(unittest.TestCase):
     def test_public_hostname_and_proxy_headers(self):
         self.assertIn("KC_HOSTNAME: https://sso.example.com", self.compose)
         self.assertIn("KC_PROXY_HEADERS: xforwarded", self.compose)
+
+
+class TestPermanentRealmAdminContract(unittest.TestCase):
+    """Keycloak 26 removes the bootstrap admin after provisioning, so the
+    provisioner itself must create the permanent realm admin that later
+    sections (gitlab-ce kcadm, orchestrator auto-config) authenticate with."""
+
+    def test_env_template_carries_the_orchestrator_admin_creds(self):
+        content = MODULE_MAIN_TF.read_text()
+        self.assertIn("ORCHESTRATOR_ADMIN_EMAIL=", content)
+        self.assertIn("ORCHESTRATOR_ADMIN_PASSWORD_B64=", content)
+
+    def test_configure_script_creates_the_user_and_decodes_the_password(self):
+        content = CONFIGURER.read_text()
+        self.assertIn('ORCHESTRATOR_ADMIN_PASSWORD=$(printf', content)
+        self.assertIn('create users -r "${REALM}"', content)
+        self.assertIn('add-roles -r "${REALM}"', content)
 
 
 class TestConfigureValidators(unittest.TestCase):

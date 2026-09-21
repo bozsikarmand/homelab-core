@@ -50,6 +50,19 @@ variable "admin_password" {
   default     = ""
 }
 
+variable "orchestrator_admin_email" {
+  description = "Permanent realm admin email — created during provisioning because Keycloak 26 removes the bootstrap admin"
+  type        = string
+  default     = ""
+}
+
+variable "orchestrator_admin_password" {
+  description = "Permanent realm admin password (stored in the secrets backend by the deploy)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "db_password" {
   description = "PostgreSQL password (auto-generated if empty)"
   type        = string
