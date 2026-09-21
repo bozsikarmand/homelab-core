@@ -124,7 +124,9 @@ EOF
 
   provisioner "remote-exec" {
     inline = [
-      "set -a; . /tmp/gitlab-ce.env; set +a; sudo /opt/install/scripts/install-gitlab-ce.sh; shred -u /tmp/gitlab-ce.env 2>/dev/null || rm -f /tmp/gitlab-ce.env",
+      # Propagate the installer's exit code: the trailing cleanup must not
+      # mask a failure as success (the keycloak module's rc=$? pattern).
+      "set -a; . /tmp/gitlab-ce.env; set +a; sudo /opt/install/scripts/install-gitlab-ce.sh; rc=$?; shred -u /tmp/gitlab-ce.env 2>/dev/null || rm -f /tmp/gitlab-ce.env; exit $rc",
     ]
   }
 }
