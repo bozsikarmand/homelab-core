@@ -124,6 +124,15 @@ class TestPermanentRealmAdminContract(unittest.TestCase):
         self.assertIn('add-roles -r "${REALM}"', content)
 
 
+    def test_admin_password_has_no_special_chars(self):
+        # special chars would be corrupted between the unquoted .env line /
+        # compose env and the container (the default set contains '$') —
+        # the bootstrap admin password would never match the terraform
+        # output and every kcadm login fails with invalid_user_credentials.
+        main_tf = MODULE_MAIN_TF.read_text()
+        block = main_tf.split('resource "random_password" "admin_password"')[1].split("}")[0]
+        self.assertIn("special = false", block)
+
     def test_keycloak_26_bootstrap_admin_env_names(self):
         # KEYCLOAK_ADMIN(_PASSWORD) env vars were REMOVED in Keycloak 26 —
         # with them the container starts with NO bootstrap admin and every

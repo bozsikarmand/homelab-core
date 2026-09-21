@@ -21,9 +21,13 @@ locals {
 
 # Generate passwords if not provided
 resource "random_password" "admin_password" {
-  count   = var.admin_password == "" ? 1 : 0
-  length  = 24
-  special = true
+  count  = var.admin_password == "" ? 1 : 0
+  length = 24
+  # NO special chars: the password flows into an unquoted .env line and
+  # compose env (a '$' in it would be expanded/corrupted and the bootstrap
+  # admin password would never match the terraform output — every kcadm
+  # login fails with invalid_user_credentials). 24 alnum chars ≈ 143 bits.
+  special = false
 }
 
 resource "random_password" "db_password" {
