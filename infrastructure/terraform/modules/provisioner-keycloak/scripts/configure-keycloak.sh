@@ -184,6 +184,30 @@ else
   echo "WARNING: OTP sub-flow not found in browser flow"
 fi
 
+# Service-account client for DEPLOY-TIME kcadm access. The realm requires
+# OTP for every user, so a user+password direct grant can never
+# authenticate (invalid_grant) — a client-credentials service account
+# bypasses OTP. Created here while the bootstrap session is alive.
+KEYCLOAK_ADMIN_CLIENT_SECRET=$(printf '%s' "${KEYCLOAK_ADMIN_CLIENT_SECRET_B64:-}" | base64 -d 2>/dev/null) || true
+if [[ -n "$KEYCLOAK_ADMIN_CLIENT_SECRET" ]]; then
+  echo "Ensuring the homelab-deploy-admin service account..."
+  podman exec keycloak /opt/keycloak/bin/kcadm.sh create clients -r "${REALM}" \
+    -s clientId=homelab-deploy-admin -s enabled=true -s publicClient=false \
+    -s secret="${KEYCLOAK_ADMIN_CLIENT_SECRET}" -s serviceAccountsEnabled=true \
+    -s directAccessGrantsEnabled=false -s standardFlowEnabled=false \
+    2>/dev/null || echo "Client may already exist"
+  CLIENT_DB_ID=$(podman exec keycloak /opt/keycloak/bin/kcadm.sh get clients -r "${REALM}" \
+    -q clientId=homelab-deploy-admin --fields id --format csv --noquotes 2>/dev/null | head -1)
+  SA_ID=$(podman exec keycloak /opt/keycloak/bin/kcadm.sh get \
+    "clients/${CLIENT_DB_ID}/service-account-user" -r "${REALM}" \
+    --fields id --format csv --noquotes 2>/dev/null | head -1)
+  podman exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r "${REALM}" \
+    --uid "${SA_ID}" --cclientid realm-management --rolename manage-clients 2>/dev/null || true
+  podman exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r "${REALM}" \
+    --uid "${SA_ID}" --cclientid realm-management --rolename view-realm 2>/dev/null || true
+  echo "homelab-deploy-admin service account ready."
+fi
+
 # Migrate orchestrator admin user to Keycloak realm
 if [[ -n "$ORCHESTRATOR_ADMIN_EMAIL" && -n "$ORCHESTRATOR_ADMIN_PASSWORD" ]]; then
   echo "Creating orchestrator admin user in realm ${REALM}..."

@@ -56,6 +56,13 @@ variable "orchestrator_admin_email" {
   default     = ""
 }
 
+variable "keycloak_admin_client_secret" {
+  description = "Secret for the homelab-deploy-admin service account (deploy-time kcadm, bypasses the realm OTP requirement)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "orchestrator_admin_password" {
   description = "Permanent realm admin password (stored in the secrets backend by the deploy)"
   type        = string

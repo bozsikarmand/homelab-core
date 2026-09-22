@@ -203,6 +203,7 @@ ADMIN_PASSWORD_B64='${base64encode(nonsensitive(local.admin_password))}'
 # install script's own and is shredded before configure runs).
 ORCHESTRATOR_ADMIN_EMAIL=$(printf '%s' '${base64encode(var.orchestrator_admin_email)}' | base64 -d)
 ORCHESTRATOR_ADMIN_PASSWORD_B64='${base64encode(nonsensitive(var.orchestrator_admin_password))}'
+KEYCLOAK_ADMIN_CLIENT_SECRET_B64='${base64encode(nonsensitive(var.keycloak_admin_client_secret))}'
 ORCHESTRATOR_URL=$(printf '%s' '${base64encode(var.orchestrator_url)}' | base64 -d)
 EOF
     destination = "/tmp/keycloak-configure.env"
