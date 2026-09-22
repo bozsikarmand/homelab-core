@@ -201,10 +201,10 @@ if [[ -n "$KEYCLOAK_ADMIN_CLIENT_SECRET" ]]; then
   SA_ID=$(podman exec keycloak /opt/keycloak/bin/kcadm.sh get \
     "clients/${CLIENT_DB_ID}/service-account-user" -r "${REALM}" \
     --fields id --format csv --noquotes 2>/dev/null | head -1)
+  # realm-admin scope: deploy-time tooling manages clients (14a gitlab-ce)
+  # AND users (post-deploy OIDC link), which needs manage-users too.
   podman exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r "${REALM}" \
-    --uid "${SA_ID}" --cclientid realm-management --rolename manage-clients 2>/dev/null || true
-  podman exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r "${REALM}" \
-    --uid "${SA_ID}" --cclientid realm-management --rolename view-realm 2>/dev/null || true
+    --uid "${SA_ID}" --rolename admin 2>/dev/null || true
   echo "homelab-deploy-admin service account ready."
 fi
 
