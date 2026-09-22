@@ -197,6 +197,12 @@ CLIENT_ID=$(printf '%s' '${base64encode(var.client_id)}' | base64 -d)
 REDIRECT_URIS=$(printf '%s' '${base64encode(join(",", var.client_redirect_uris))}' | base64 -d)
 ADMIN_USER=$(printf '%s' '${base64encode(var.admin_user)}' | base64 -d)
 ADMIN_PASSWORD_B64='${base64encode(nonsensitive(local.admin_password))}'
+# Consumed by configure-keycloak.sh to create the PERMANENT realm admin —
+# Keycloak 26 removes the bootstrap admin, and this env file is the only
+# source the configure script sees (the /tmp/keycloak.env above is the
+# install script's own and is shredded before configure runs).
+ORCHESTRATOR_ADMIN_EMAIL=$(printf '%s' '${base64encode(var.orchestrator_admin_email)}' | base64 -d)
+ORCHESTRATOR_ADMIN_PASSWORD_B64='${base64encode(nonsensitive(var.orchestrator_admin_password))}'
 ORCHESTRATOR_URL=$(printf '%s' '${base64encode(var.orchestrator_url)}' | base64 -d)
 EOF
     destination = "/tmp/keycloak-configure.env"
