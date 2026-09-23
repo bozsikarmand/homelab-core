@@ -157,6 +157,38 @@ secret-scan:
     - if: $CI_PIPELINE_SOURCE == "web"
     - if: $CI_COMMIT_BRANCH == "main"
 
+# Full git-history scan — the per-push secret-scan covers the working tree
+# only. Full history needs GIT_DEPTH 0 (the default clone is shallow), and
+# findings go to a CI artifact, NOT the log: the JSON holds raw secrets, so
+# the job log prints only the count and fails via exit code on any hit.
+secret-scan-history:
+  stage: security
+  variables:
+    GIT_DEPTH: "0"
+  image:
+    name: docker.io/trufflesecurity/trufflehog:latest@sha256:562bc231afa9de3d04de44cfe624252b08207de1fc3cebc5e7ed92bed7f279e4
+    entrypoint: ['']
+  tags:
+    - homelab
+    - podman
+  script:
+    - trufflehog git "file://$CI_PROJECT_DIR" --only-verified --json > history-scan.json || true
+    - COUNT=$(grep -c . history-scan.json || true)
+    - echo "verified live secrets in full git history: $COUNT"
+    - |
+      if [ "$COUNT" -gt 0 ]; then
+        echo "FAIL: $COUNT verified live secret(s) in history — see the history-scan artifact for detector/commit (values masked only by access control)"
+        exit 1
+      fi
+  artifacts:
+    paths:
+      - history-scan.json
+    when: always
+    expire_in: 30 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+
 shell-security:
   stage: security
   image: alpine:latest
