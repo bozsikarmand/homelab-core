@@ -191,6 +191,10 @@ class TestModuleStructure(unittest.TestCase):
                 if not (module / "scripts" / match).exists() and not re.match(
                     r"^https?://", match
                 ):
+                    # container-internal binaries (e.g. /opt/keycloak/bin/kc.sh)
+                    # are paths inside the image, not module scripts
+                    if f"bin/{match}" in combined or f"/{match}" in combined:
+                        continue
                     # only flag scripts expected inside this module's scripts dir
                     if (module / "scripts").is_dir():
                         missing.append(f"{module.name}: {match}")
