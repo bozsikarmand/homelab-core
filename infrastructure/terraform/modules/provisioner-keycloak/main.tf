@@ -177,7 +177,7 @@ resource "null_resource" "start_keycloak" {
       "KC_ADMIN_USER=$(grep '^KC_BOOTSTRAP_ADMIN_USERNAME=' /opt/keycloak/.env | cut -d= -f2-)",
       "KC_IMAGE=$(/usr/bin/podman inspect keycloak --format '{{.Config.Image}}' 2>/dev/null)",
       "/usr/bin/podman stop keycloak >/dev/null 2>&1 || true",
-      "KC_BOOTSTRAP_ADMIN_PASSWORD=\"$KC_ADMIN_PW\" /usr/bin/podman run --rm --volumes-from keycloak --env-file /opt/keycloak/.env -e KC_BOOTSTRAP_ADMIN_PASSWORD=\"$KC_ADMIN_PW\" \"$KC_IMAGE\" /opt/keycloak/bin/kc.sh bootstrap-admin user --username \"$KC_ADMIN_USER\" --password:env KC_BOOTSTRAP_ADMIN_PASSWORD",
+      "KC_BOOTSTRAP_ADMIN_PASSWORD=\"$KC_ADMIN_PW\" /usr/bin/podman run --rm --volumes-from keycloak --env-file /opt/keycloak/.env -e KC_BOOTSTRAP_ADMIN_PASSWORD=\"$KC_ADMIN_PW\" \"$KC_IMAGE\" bootstrap-admin user --username \"$KC_ADMIN_USER\" --password:env KC_BOOTSTRAP_ADMIN_PASSWORD",
       "cd /opt/keycloak && /usr/bin/podman-compose --env-file .env up -d keycloak",
       "for i in $(seq 1 120); do",
       "  if curl -fsS --max-time 5 http://localhost:9000/health/ready >/dev/null 2>&1; then echo 'Keycloak is healthy (admin enforced)'; break; fi",
