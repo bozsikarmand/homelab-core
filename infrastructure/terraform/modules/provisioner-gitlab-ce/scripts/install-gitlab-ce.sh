@@ -398,11 +398,14 @@ AWS_SECRET_ACCESS_KEY=${RESTIC_AWS_SECRET_ACCESS_KEY}
 EOF
   chmod 600 /opt/gitlab-ce/backup.env
 
-  # Daily cron job at 02:00
+  # Daily cron job at 02:00. backup-gitlab.sh sources backup.env itself
+  # (with set -a) — do NOT add a bare `source` here: without set -a the
+  # vars would not reach the script and the restic sync would silently
+  # never run.
   cat >/etc/cron.d/gitlab-ce-backup <<EOF
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
-0 2 * * * root source /opt/gitlab-ce/backup.env && /opt/gitlab-ce/backup-gitlab.sh
+0 2 * * * root /opt/gitlab-ce/backup-gitlab.sh
 EOF
   chmod 644 /etc/cron.d/gitlab-ce-backup
 

@@ -4,6 +4,18 @@ set -euo pipefail
 # GitLab CE backup script.
 # Creates a GitLab backup, prunes old local backups, and optionally syncs to Restic.
 
+# Self-source the environment file. Required: a parent that runs
+# `source backup.env && backup-gitlab.sh` does NOT export the vars into
+# this process (no `set -a` on the parent side), so the restic sync was
+# silently skipped on every nightly cron run. Sourcing here with `set -a`
+# makes the restic step work for every caller (cron, manual, timer).
+if [[ -f /opt/gitlab-ce/backup.env ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . /opt/gitlab-ce/backup.env
+  set +a
+fi
+
 BACKUP_DIR="/opt/gitlab-ce/backups/archive"
 CONFIG_DIR="/opt/gitlab-ce/config"
 LOG_FILE="/var/log/gitlab-backup.log"
