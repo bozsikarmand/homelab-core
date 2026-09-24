@@ -164,13 +164,13 @@ variable "disk_ssd" {
 variable "disk_discard" {
   description = "Enable discard/trim support"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "disk_iothread" {
   description = "Enable IO thread for virtio disks"
   type        = bool
-  default     = false
+  default     = true
 }
 
 # Additional data disk (optional)
