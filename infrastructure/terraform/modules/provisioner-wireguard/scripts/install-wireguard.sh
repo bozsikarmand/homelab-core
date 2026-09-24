@@ -138,6 +138,19 @@ done
 
 chmod 600 /etc/wireguard/wg0.conf
 
+# Peers connect from OUTSIDE the 100.x subnet (e.g. the LAN via the Proxmox
+# host, or WAN). Strict reverse-path filtering drops their handshake packets:
+# the wg-quick policy rules (not-fwmark lookup into table 51820, which holds
+# the peer AllowedIPs) pull the source-validation lookup into the tunnel, so
+# the arriving packet fails the ingress-interface check and wireguard never
+# sees it (server peer rx stays 0; verified 2026-09-24). Loose mode accepts
+# as long as the source is reachable via ANY interface.
+cat >/etc/sysctl.d/99-wireguard-rpfilter.conf <<'EOF'
+net.ipv4.conf.all.rp_filter = 2
+net.ipv4.conf.default.rp_filter = 2
+EOF
+sysctl -p /etc/sysctl.d/99-wireguard-rpfilter.conf >/dev/null
+
 systemctl enable --now wg-quick@wg0
 
 # Wait for interface
