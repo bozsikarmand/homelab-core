@@ -168,3 +168,56 @@ done
 
 echo "WireGuard server public key: ${SERVER_PUBLIC_KEY}"
 echo "Peer configs are in /opt/wireguard/peers/"
+
+# ---------------------------------------------------------------------------
+# wstunnel server — carries WireGuard UDP over WebSocket through Cloudflare
+# Tunnel, so peers outside the LAN (phones) reach the VPN without any UDP
+# exposure. The client side (e.g. atlas wg0) runs `wstunnel client` locally
+# and points its WireGuard endpoint at 127.0.0.1:${LISTEN_PORT}.
+# ---------------------------------------------------------------------------
+# Decoded from the provisioner env template (base64, like PEERS_B64).
+WSTUNNEL_PREFIX=$(printf '%s' "${WSTUNNEL_PREFIX_B64:-}" | base64 -d 2>/dev/null) || true
+[[ -z "$WSTUNNEL_PREFIX" ]] && WSTUNNEL_PREFIX="${WSTUNNEL_PREFIX:-}"
+WSTUNNEL_VERSION="v10.6.2"
+
+if [[ -n "$WSTUNNEL_PREFIX" ]]; then
+  echo "Installing wstunnel server ${WSTUNNEL_VERSION}..."
+  mkdir -p /etc/wstunnel
+  printf '%s' "$WSTUNNEL_PREFIX" > /etc/wstunnel/prefix
+  chmod 600 /etc/wstunnel/prefix
+
+  ARCH="$(uname -m)"
+  case "$ARCH" in
+    x86_64) WSTUNNEL_ARCH="linux_amd64" ;;
+    aarch64|arm64) WSTUNNEL_ARCH="linux_arm64" ;;
+    *) echo "ERROR: unsupported architecture: $ARCH" >&2; exit 1 ;;
+  esac
+  TMP_DIR="$(mktemp -d)"
+  curl -fsSL "https://github.com/erebe/wstunnel/releases/download/${WSTUNNEL_VERSION}/wstunnel_${WSTUNNEL_VERSION#v}_${WSTUNNEL_ARCH}.tar.gz" -o "$TMP_DIR/wstunnel.tar.gz"
+  tar -xzf "$TMP_DIR/wstunnel.tar.gz" -C "$TMP_DIR"
+  install -m 0755 "$TMP_DIR/wstunnel" /usr/local/bin/wstunnel
+  rm -rf "$TMP_DIR"
+
+  cat > /etc/systemd/system/wstunnel-server.service <<'UNIT'
+[Unit]
+Description=Wstunnel server (WireGuard over WebSocket through Cloudflare Tunnel)
+After=network.target wg-quick@wg0.service
+Wants=wg-quick@wg0.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+Environment="RUST_LOG=info"
+ExecStart=/usr/local/bin/wstunnel server --restrict-to 127.0.0.1:51820 --restrict-http-upgrade-path-prefix $(cat /etc/wstunnel/prefix) ws://0.0.0.0:8080
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+  firewall-cmd --permanent --add-port=8080/tcp >/dev/null 2>&1 || true
+  firewall-cmd --reload >/dev/null 2>&1 || true
+  systemctl daemon-reload
+  systemctl enable --now wstunnel-server
+  echo "wstunnel server listening on :8080 (path-prefix restricted)"
+fi

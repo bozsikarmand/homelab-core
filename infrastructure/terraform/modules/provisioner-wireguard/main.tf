@@ -90,6 +90,7 @@ VPN_SUBNET=${var.vpn_subnet}
 SERVER_IP=${var.server_ip}
 PUBLIC_ENDPOINT=${var.ssh_host}
 PEERS_B64='${base64encode(jsonencode(var.peers))}'
+WSTUNNEL_PREFIX='${base64encode(nonsensitive(var.wstunnel_prefix))}'
 EOF
     destination = "/tmp/wireguard.env"
   }

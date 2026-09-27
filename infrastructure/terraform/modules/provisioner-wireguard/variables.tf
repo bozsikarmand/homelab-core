@@ -64,3 +64,9 @@ variable "peers" {
   }))
   default = []
 }
+
+variable "wstunnel_prefix" {
+  description = "HTTP upgrade path prefix restricting the wstunnel server (empty = wstunnel not installed)"
+  type        = string
+  default     = ""
+}
