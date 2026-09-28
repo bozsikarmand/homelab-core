@@ -65,15 +65,44 @@ if ! sudo modprobe xt_multiport 2>/dev/null; then
   exit 0
 fi
 
-# Install k3s if not present
+# Install k3s if not present — checksum-verified binary from the GitHub
+# release assets. F-P4-002: the previous `curl get.k3s.io | sh` piped an
+# unverified installer script to a root shell; the version pin alone does
+# not protect the script's integrity.
 K3S_VERSION="v1.36.3+k3s1"
 if [[ ! -x /usr/local/bin/k3s ]]; then
-  echo "Installing k3s ${K3S_VERSION}..."
-  # The installer exits non-zero when the FIRST systemd start hiccups (slow
-  # first bootstrap on a fresh VM) even though the k3s unit's Restart=always
-  # recovers moments later. The kubectl readiness loop below is the real
-  # gate — never abort provisioning on the installer's exit code alone.
-  curl -fsSL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" INSTALL_K3S_EXEC="server --disable traefik --disable-network-policy" K3S_KUBECONFIG_MODE=644 sh - || true
+  echo "Installing k3s ${K3S_VERSION} (sha256-verified)..."
+  TMP_DIR="$(mktemp -d)"
+  curl -fsSL "https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION}/k3s" -o "$TMP_DIR/k3s"
+  curl -fsSL "https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION}/sha256sum-amd64.txt" -o "$TMP_DIR/sha256sums"
+  (cd "$TMP_DIR" && awk '$2 == "k3s"' sha256sums | sha256sum -c -)
+  sudo install -m 0755 "$TMP_DIR/k3s" /usr/local/bin/k3s
+  rm -rf "$TMP_DIR"
+
+  sudo tee /etc/systemd/system/k3s.service >/dev/null <<'UNIT'
+[Unit]
+Description=Lightweight Kubernetes (k3s)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+Environment="K3S_KUBECONFIG_MODE=644"
+ExecStart=/usr/local/bin/k3s server --disable traefik --disable-network-policy
+KillMode=process
+Delegate=yes
+Restart=always
+RestartSec=5
+LimitNOFILE=1048576
+LimitNPROC=infinity
+LimitCORE=infinity
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  sudo ln -sf /usr/local/bin/k3s /usr/local/bin/kubectl
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now k3s
 fi
 
 # Ensure the kubeconfig is readable by the deploy user after restarts
