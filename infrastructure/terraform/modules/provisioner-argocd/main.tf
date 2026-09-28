@@ -60,6 +60,11 @@ resource "null_resource" "upload_scripts" {
   provisioner "remote-exec" {
     inline = [
       "sudo mkdir -p /opt/install/scripts",
+      # Pre-create the manifests dir: the file provisioner copies a dir's
+      # CONTENTS into the destination and cannot create a missing leaf dir
+      # (2026-09-29: /opt/install/manifests became a regular file and the
+      # falco apply failed with "not a directory").
+      "sudo mkdir -p /opt/install/manifests",
       "sudo chown -R $(id -un):$(id -un) /opt/install",
     ]
   }
