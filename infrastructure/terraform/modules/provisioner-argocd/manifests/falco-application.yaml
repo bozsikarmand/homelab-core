@@ -1,0 +1,30 @@
+# Falco — runtime threat detection for the k3s cluster.
+# Applied by install-argocd.sh after the ArgoCD control plane is ready.
+# Chart pinned per F-P4-001; modern-bpf driver needs no module download
+# (in-kernel CO-RE probe, requires kernel >= 5.8 — satisfied by OL9 UEK/RHCK).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: falco
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: cluster-security
+spec:
+  project: default
+  source:
+    repoURL: https://falcosecurity.github.io/charts
+    chart: falco
+    targetRevision: 9.2.0
+    helm:
+      values: |-
+        driver:
+          kind: modern-bpf
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: falco
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

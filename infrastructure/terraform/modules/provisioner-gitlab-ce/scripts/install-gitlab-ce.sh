@@ -409,6 +409,21 @@ PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 EOF
   chmod 644 /etc/cron.d/gitlab-ce-backup
 
+  # Weekly malware scan of backups + uploads (after the 02:00 backup window).
+  # ClamAV finds infections AND surfaces scan errors — alert on any non-zero
+  # exit, a silent miss here would poison the restic archive.
+  if ! rpm -q clamav >/dev/null 2>&1; then
+    dnf install -y clamav clamav-update
+  fi
+  cp /opt/install/scripts/clamav-scan.sh /opt/gitlab-ce/clamav-scan.sh
+  chmod +x /opt/gitlab-ce/clamav-scan.sh
+  cat >/etc/cron.d/gitlab-ce-clamav <<EOF
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+30 3 * * 0 root /opt/gitlab-ce/clamav-scan.sh
+EOF
+  chmod 644 /etc/cron.d/gitlab-ce-clamav
+
   echo "GitLab CE backup configured (retention: ${BACKUP_RETENTION_DAYS} days)"
 }
 

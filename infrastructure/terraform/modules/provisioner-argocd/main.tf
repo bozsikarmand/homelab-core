@@ -69,6 +69,11 @@ resource "null_resource" "upload_scripts" {
     destination = "/opt/install/scripts"
   }
 
+  provisioner "file" {
+    source      = "${path.module}/manifests/"
+    destination = "/opt/install/manifests"
+  }
+
   provisioner "remote-exec" {
     inline = [
       "chmod +x /opt/install/scripts/*.sh",

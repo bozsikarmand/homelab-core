@@ -171,6 +171,12 @@ kubectl rollout restart deployment argocd-server -n argocd || true
 # Wait for the rollout to complete before returning
 kubectl rollout status deployment argocd-server -n argocd --timeout=300s || true
 
+# Falco — runtime threat detection as the first ArgoCD-managed Application.
+# Chart version is pinned inside the manifest (F-P4-001); modern-bpf driver
+# needs no kernel-module download. Applying here (not via Helm directly)
+# keeps the cluster self-healing through ArgoCD.
+kubectl apply --server-side --force-conflicts -f /opt/install/manifests/falco-application.yaml
+
 echo "ArgoCD installation complete"
 echo "  HTTP NodePort:  http://<vm-ip>:30080"
 echo "  HTTPS NodePort: https://<vm-ip>:30443"
