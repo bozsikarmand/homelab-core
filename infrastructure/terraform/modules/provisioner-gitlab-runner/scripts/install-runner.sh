@@ -384,10 +384,24 @@ UNIT
   systemctl enable --now runner-storage-prune.timer
 }
 
+configure_insecure_registry() {
+  # CI pushes/pulls go through the LAN-internal registry address over plain
+  # HTTP (the public registry name sits behind CF Access). podman refuses
+  # HTTP registries unless explicitly allowed (2026-09-30).
+  local gitlab_host="${GITLAB_URL#http://}"
+  gitlab_host="${gitlab_host#https://}"
+  gitlab_host="${gitlab_host%%:*}"
+  local reg_port="${GITLAB_REGISTRY_PORT:-5050}"
+  mkdir -p /etc/containers/registries.conf.d
+  printf '[[registry]]\nlocation = "%s:%s"\ninsecure = true\n' "$gitlab_host" "$reg_port" \
+    > /etc/containers/registries.conf.d/homelab-internal.conf
+}
+
 main() {
   install_deps
   install_gitlab_runner
   configure_podman_socket
+  configure_insecure_registry
   register_runner
   install_systemd_service
   install_storage_maintenance

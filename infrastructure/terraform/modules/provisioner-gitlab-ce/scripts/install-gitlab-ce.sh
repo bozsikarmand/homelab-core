@@ -295,6 +295,11 @@ build_omnibus_config() {
   config="${config} registry_external_url 'https://${REGISTRY_DOMAIN}';"
   config="${config} registry_nginx['listen_https'] = false;"
   config="${config} registry_nginx['listen_port'] = 5050;"
+  # Token realm on the internal URL: LAN machines cannot follow the default
+  # (https://gitlab.<domain>/jwt/auth redirects into Cloudflare Access via
+  # public DNS). With the realm internal, CI pushes and deploy pulls
+  # authenticate directly against this VM (2026-09-30).
+  config="${config} registry['token_realm'] = 'http://${GITLAB_IP:-$(hostname -I | awk '{print $1}')}:8080';"
 
   echo "$config"
 }
