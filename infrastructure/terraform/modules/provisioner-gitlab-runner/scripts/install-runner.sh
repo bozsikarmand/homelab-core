@@ -283,6 +283,7 @@ register_runner() {
   su - deploy -c "gitlab-runner register \
     --non-interactive \
     --url '${GITLAB_URL}' \
+    --clone-url '${GITLAB_URL}' \
     --token '${RUNNER_TOKEN}' \
     --executor docker \
     --docker-image '${DOCKER_IMAGE}' \
