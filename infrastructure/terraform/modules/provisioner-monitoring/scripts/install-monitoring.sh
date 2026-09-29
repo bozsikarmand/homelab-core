@@ -146,7 +146,7 @@ services:
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_SERVER_ROOT_URL: "https://monitoring.${DOMAIN}"
+      GF_SERVER_ROOT_URL: "https://grafana.${DOMAIN}"
     ports:
       - "3000:3000"
     volumes:
