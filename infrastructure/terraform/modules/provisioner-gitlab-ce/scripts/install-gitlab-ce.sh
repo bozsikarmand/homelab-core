@@ -293,13 +293,19 @@ build_omnibus_config() {
 
   # Registry config
   config="${config} registry_external_url 'https://${REGISTRY_DOMAIN}';"
-  config="${config} registry_nginx['listen_https'] = false;"
   config="${config} registry_nginx['listen_port'] = 5050;"
   # Token realm on the internal URL: LAN machines cannot follow the default
   # (https://gitlab.<domain>/jwt/auth redirects into Cloudflare Access via
   # public DNS). With the realm internal, CI pushes and deploy pulls
   # authenticate directly against this VM (2026-09-30).
   config="${config} registry['token_realm'] = 'http://${GITLAB_IP:-$(hostname -I | awk '{print $1}')}:8080';"
+  # Registry TLS on the LAN-facing name. The docker CLI in CI job containers
+  # only falls back to plain HTTP for localhost, so a real cert is required
+  # for pushes; step-ca signs it (deploy-from-bootstrap issues it BEFORE
+  # this workspace runs; leaf+intermediate chain, SAN=registry.<domain>).
+  config="${config} registry_nginx['listen_https'] = true;"
+  config="${config} registry_nginx['ssl_certificate'] = '/etc/gitlab/registry-certs/registry.crt';"
+  config="${config} registry_nginx['ssl_certificate_key'] = '/etc/gitlab/registry-certs/registry.key';"
 
   echo "$config"
 }
