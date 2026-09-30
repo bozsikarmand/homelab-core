@@ -93,6 +93,7 @@ TAGS=$(printf '%s' '${base64encode(var.runner_tags)}' | base64 -d)
 DOCKER_IMAGE=$(printf '%s' '${base64encode(var.docker_default_image)}' | base64 -d)
 PODMAN_SOCKET=$(printf '%s' '${base64encode(var.podman_socket_path)}' | base64 -d)
 RUNNER_VERSION=$(printf '%s' '${base64encode(var.runner_version)}' | base64 -d)
+RUN_UNTAGGED=${var.runner_run_untagged}
 EOF
     destination = "/tmp/gitlab-runner.env"
   }

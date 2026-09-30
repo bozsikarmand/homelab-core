@@ -61,6 +61,12 @@ variable "runner_tags" {
   default     = "homelab,podman"
 }
 
+variable "runner_run_untagged" {
+  description = "Whether this runner picks up untagged jobs. The dedicated build runner sets this to false so it only ever runs build-tagged jobs."
+  type        = bool
+  default     = true
+}
+
 variable "runner_version" {
   description = "GitLab Runner version (default: latest stable)"
   type        = string

@@ -26,6 +26,10 @@ TAGS="${TAGS:-homelab,podman}"
 DOCKER_IMAGE="${DOCKER_IMAGE:-alpine:3.21}"
 PODMAN_SOCKET="${PODMAN_SOCKET:-/run/user/1000/podman/podman.sock}"
 RUNNER_VERSION="${RUNNER_VERSION:-}"
+# Dedicated build runners set this to false: with the `build` tag on the
+# image-building jobs they must never absorb untagged validate jobs from the
+# general runner's queue.
+RUN_UNTAGGED="${RUN_UNTAGGED:-true}"
 
 # Strict input validators
 validate_non_empty() {
@@ -87,6 +91,7 @@ validate_image "$DOCKER_IMAGE" "Docker default image"
 validate_path "$PODMAN_SOCKET" "Podman socket path"
 validate_version_optional "$RUNNER_VERSION" "GitLab Runner version"
 validate_non_empty "$RUNNER_VERSION" "GitLab Runner version (set VERSION to a pinned release)"
+validate_regex "$RUN_UNTAGGED" '^(true|false)$' "run-untagged flag"
 validate_non_empty "$RUNNER_TOKEN_B64" "Runner token (base64)"
 
 # Decode secret input safely
@@ -292,7 +297,7 @@ register_runner() {
     --docker-privileged false \
     --description '${DESCRIPTION}' \
     --tag-list '${TAGS}' \
-    --run-untagged=true \
+    --run-untagged=${RUN_UNTAGGED} \
     --locked=false \
     --access-level not_protected \
     --config /home/deploy/.gitlab-runner/config.toml"
