@@ -58,7 +58,7 @@ variable "runner_description" {
 variable "runner_tags" {
   description = "Comma-separated tags for the runner"
   type        = string
-  default     = "homelab,podman"
+  default     = "homelab,podman,ci"
 }
 
 variable "runner_run_untagged" {

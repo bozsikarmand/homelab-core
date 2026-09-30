@@ -22,7 +22,7 @@ fi
 GITLAB_URL="${GITLAB_URL:-}"
 RUNNER_TOKEN_B64="${RUNNER_TOKEN_B64:-}"
 DESCRIPTION="${DESCRIPTION:-homelab-orchestrator-runner}"
-TAGS="${TAGS:-homelab,podman}"
+TAGS="${TAGS:-homelab,podman,ci}"
 DOCKER_IMAGE="${DOCKER_IMAGE:-alpine:3.21}"
 PODMAN_SOCKET="${PODMAN_SOCKET:-/run/user/1000/podman/podman.sock}"
 RUNNER_VERSION="${RUNNER_VERSION:-}"
