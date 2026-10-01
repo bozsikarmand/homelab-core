@@ -27,6 +27,16 @@ locals {
   # Data disk storage pool defaults to main storage pool
   data_disk_storage = var.data_disk_storage_pool != null ? var.data_disk_storage_pool : var.storage_pool
 
+  # FDE boot disk size defaults to the main disk size
+  fde_disk_size = var.fde_disk_size != null ? var.fde_disk_size : var.disk_size
+
+  # Guest kernel device prefixes per disk bus (index 0 = a, 1 = b)
+  disk_prefix = {
+    virtio = "vd"
+    scsi   = "sd"
+    sata   = "sd"
+  }
+
   # Network configuration for cloud-init
   ip_config = var.ip_address == "dhcp" ? "ip=dhcp" : "ip=${var.ip_address}${var.gateway != null ? ",gw=${var.gateway}" : ""}"
 
@@ -122,17 +132,41 @@ resource "proxmox_virtual_environment_vm" "vm" {
     import_from = var.clone_template == null ? proxmox_download_file.cloud_image[0].id : null
   }
 
-  # Data disk (optional)
+  # Data disk (optional) — index 1 normally, shifted to 2 when the FDE boot
+  # disk occupies index 1 (see ADR-005)
   dynamic "disk" {
     for_each = var.data_disk_enabled ? [1] : []
     content {
       datastore_id = local.data_disk_storage
-      interface    = "${var.disk_type}1"
+      interface    = "${var.disk_type}${var.fde_enabled ? 2 : 1}"
       size         = tonumber(replace(var.data_disk_size, "G", ""))
       file_format  = "raw"
       ssd          = var.disk_ssd
       discard      = var.disk_discard ? "on" : "ignore"
       iothread     = var.disk_iothread
+    }
+  }
+
+  # FDE boot disk (optional) — receives the LUKS root copy (see ADR-005)
+  dynamic "disk" {
+    for_each = var.fde_enabled ? [1] : []
+    content {
+      datastore_id = var.storage_pool
+      interface    = "${var.disk_type}1"
+      size         = tonumber(replace(local.fde_disk_size, "G", ""))
+      file_format  = "raw"
+      ssd          = var.disk_ssd
+      discard      = var.disk_discard ? "on" : "ignore"
+      iothread     = var.disk_iothread
+    }
+  }
+
+  # vTPM 2.0 state (required for TPM-bound LUKS unlock)
+  dynamic "tpm_state" {
+    for_each = var.fde_enabled ? [1] : []
+    content {
+      datastore_id = var.tpm_state_datastore != null ? var.tpm_state_datastore : var.storage_pool
+      version      = "v2.0"
     }
   }
 

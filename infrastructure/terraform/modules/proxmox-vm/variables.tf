@@ -192,6 +192,29 @@ variable "data_disk_storage_pool" {
   default     = null
 }
 
+# Full-disk encryption (TPM-bound LUKS) — see homelab-orchestrator ADR-005.
+# When enabled, a second boot disk (fde disk) and a vTPM 2.0 are created
+# alongside the cloud-image boot disk; provisioner-fde converts the VM to
+# boot from the encrypted disk and wipes the plaintext disk after verified
+# unattended unlock.
+variable "fde_enabled" {
+  description = "Enable per-VM full-disk encryption (adds FDE boot disk + vTPM)"
+  type        = bool
+  default     = false
+}
+
+variable "fde_disk_size" {
+  description = "FDE boot disk size (defaults to disk_size); must fit the root filesystem copy"
+  type        = string
+  default     = null
+}
+
+variable "tpm_state_datastore" {
+  description = "Datastore for the vTPM state volume (defaults to storage_pool)"
+  type        = string
+  default     = null
+}
+
 # Network
 variable "network_bridge" {
   description = "Network bridge"

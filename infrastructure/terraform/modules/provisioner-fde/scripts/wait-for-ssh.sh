@@ -1,0 +1,56 @@
+#!/bin/bash
+set -euo pipefail
+
+# Wait for a VM to become reachable via SSH after a reboot.
+# Same env contract as proxmox-vm/scripts/wait-for-ssh.sh.
+
+SSH_USER="${SSH_USER:?SSH_USER is required}"
+VM_IP="${VM_IP:?VM_IP is required}"
+SSH_PRIVATE_KEY_PATH="${SSH_PRIVATE_KEY_PATH:?SSH_PRIVATE_KEY_PATH is required}"
+SSH_JUMP_HOST="${SSH_JUMP_HOST:-}"
+SSH_BASTION_USER="${SSH_BASTION_USER:-root}"
+SSH_BASTION_KEY_PATH="${SSH_BASTION_KEY_PATH:-$SSH_PRIVATE_KEY_PATH}"
+
+if [[ ! "$VM_IP" =~ ^(([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\.){3}([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])$ ]]; then
+  echo "Invalid VM_IP: $VM_IP" >&2
+  exit 1
+fi
+if [[ ! "$SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+  echo "Invalid SSH_USER: $SSH_USER" >&2
+  exit 1
+fi
+if [[ -n "$SSH_JUMP_HOST" && ! "$SSH_JUMP_HOST" =~ ^[a-zA-Z0-9_.-]+$ ]]; then
+  echo "Invalid SSH_JUMP_HOST: $SSH_JUMP_HOST" >&2
+  exit 1
+fi
+if [[ ! "$SSH_BASTION_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+  echo "Invalid SSH_BASTION_USER: $SSH_BASTION_USER" >&2
+  exit 1
+fi
+
+SSH_OPTS=(
+  -o StrictHostKeyChecking=accept-new
+  -o UserKnownHostsFile=/dev/null
+  -o ConnectTimeout=10
+  -o BatchMode=yes
+  -o IdentitiesOnly=yes
+  -i "$SSH_PRIVATE_KEY_PATH"
+)
+
+if [[ -n "$SSH_JUMP_HOST" ]]; then
+  SSH_OPTS+=(-o "ProxyCommand=ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o IdentitiesOnly=yes -i $SSH_BASTION_KEY_PATH -W %h:%p $SSH_BASTION_USER@$SSH_JUMP_HOST")
+fi
+
+# a fresh boot from an encrypted root includes an SELinux autorelabel — allow
+# generous time before SSH comes up
+for i in $(seq 1 90); do
+  if ssh "${SSH_OPTS[@]}" "$SSH_USER@$VM_IP" 'echo ready' 2>/dev/null; then
+    echo "VM is ready!"
+    exit 0
+  fi
+  echo "Attempt $i/90 - VM not ready yet, waiting..."
+  sleep 10
+done
+
+echo "Timeout waiting for VM" >&2
+exit 1
