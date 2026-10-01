@@ -93,6 +93,38 @@ variable "fde_boot_interface" {
   }
 }
 
+# Recovery-key escrow (optional). When openbao_addr is set, the recovery
+# passphrase is stored to OpenBao (orchestrator/infra/fde/<vm_name>) after
+# the first verified encrypted boot. BWS is the operator-side break-glass
+# copy (scripts/fde-keys.sh in homelab-orchestrator).
+variable "vm_name" {
+  description = "VM name used for the OpenBao escrow path orchestrator/infra/fde/<vm_name>"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.vm_name == "" || can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.vm_name))
+    error_message = "vm_name must be a valid RFC 1123 label (lowercase alphanumeric plus hyphens, max 63)."
+  }
+}
+
+variable "openbao_addr" {
+  description = "OpenBao URL reachable from the terraform runner (e.g. https://192.168.100.101:8200); empty = skip key escrow"
+  type        = string
+  default     = ""
+}
+
+variable "openbao_token_ssh_target" {
+  description = "SSH target used to read the OpenBao root token from init-output.json (e.g. deploy@192.168.100.101)"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.openbao_token_ssh_target == "" || can(regex("^[a-z_][a-z0-9_-]*@[a-zA-Z0-9_.-]+$", var.openbao_token_ssh_target))
+    error_message = "openbao_token_ssh_target must look like deploy@192.168.100.101."
+  }
+}
+
 variable "original_boot_interface" {
   description = "Proxmox disk interface of the original cloud-image boot disk (wiped after verified conversion)"
   type        = string

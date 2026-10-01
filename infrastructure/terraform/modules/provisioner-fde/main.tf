@@ -278,3 +278,26 @@ resource "null_resource" "fde_wipe_original_disk" {
     }
   }
 }
+
+# Escrow the recovery passphrase into OpenBao after the first verified
+# encrypted boot (the key is valid from enrollment onward; storing it only
+# after the VM provably boots from the encrypted disk avoids escrowing keys
+# for failed conversions). Skipped unless openbao_addr + vm_name are set.
+resource "null_resource" "fde_store_recovery_key" {
+  count      = var.openbao_addr != "" && var.vm_name != "" ? 1 : 0
+  depends_on = [null_resource.fde_verify_1]
+
+  provisioner "local-exec" {
+    command = "${path.module}/scripts/store-recovery-key.sh"
+    environment = {
+      FDE_VM_NAME              = var.vm_name
+      FDE_RECOVERY_KEY_B64     = base64encode(var.recovery_passphrase)
+      OPENBAO_ADDR             = var.openbao_addr
+      OPENBAO_TOKEN_SSH_TARGET = var.openbao_token_ssh_target
+      SSH_PRIVATE_KEY_PATH     = var.ssh_private_key_path
+      SSH_JUMP_HOST            = var.bastion_host != null ? var.bastion_host : ""
+      SSH_BASTION_USER         = var.bastion_user
+      SSH_BASTION_KEY_PATH     = local.bastion_key_path
+    }
+  }
+}

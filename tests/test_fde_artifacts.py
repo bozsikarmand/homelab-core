@@ -24,8 +24,20 @@ MODULE = ROOT / "infrastructure" / "terraform" / "modules" / "provisioner-fde"
 CONVERT = MODULE / "scripts" / "convert.sh"
 VERIFY = MODULE / "scripts" / "verify.sh"
 WIPE = MODULE / "scripts" / "host-wipe-disk.sh"
+FLIP = MODULE / "scripts" / "host-flip-boot.sh"
+REBOOT = MODULE / "scripts" / "host-reboot-vm.sh"
+STORE = MODULE / "scripts" / "store-recovery-key.sh"
+ROTATE = MODULE / "scripts" / "rotate-recovery-key.sh"
 MAIN_TF = (MODULE / "main.tf").read_text()
 VARIABLES_TF = (MODULE / "variables.tf").read_text()
+
+STORE_ENV = {
+    "FDE_VM_NAME": "fde-pilot",
+    "FDE_RECOVERY_KEY_B64": "A" * 43,
+    "OPENBAO_ADDR": "https://192.168.100.101:8200",
+    "OPENBAO_TOKEN_SSH_TARGET": "deploy@192.168.100.101",
+    "SSH_PRIVATE_KEY_PATH": "/tmp/key",
+}
 
 
 class TestConvertScript(unittest.TestCase):
@@ -133,6 +145,72 @@ class TestMainTf(unittest.TestCase):
     def test_key_delivered_via_env_file_not_command_line(self):
         self.assertIn("destination = \"/tmp/fde.env\"", MAIN_TF)
         self.assertNotIn("recovery_passphrase)}'", MAIN_TF)
+
+
+class TestStoreRecoveryKey(unittest.TestCase):
+    def setUp(self):
+        self.content = STORE.read_text()
+
+    def test_required_env(self):
+        for var in ("FDE_VM_NAME", "FDE_RECOVERY_KEY_B64", "OPENBAO_ADDR",
+                    "OPENBAO_TOKEN_SSH_TARGET", "SSH_PRIVATE_KEY_PATH"):
+            self.assertIn(f"{var}:?", self.content)
+
+    def test_token_via_header_file_and_remote_read(self):
+        # root token: read over SSH into a variable, sent as a header FILE;
+        # the key value must never appear in output (sha256/length only)
+        self.assertIn("X-Vault-Token: %s", self.content)
+        self.assertIn('jq -r .root_token /home/deploy/.openbao/init-output.json', self.content)
+        self.assertIn("orchestrator/infra/fde/", self.content)
+        self.assertIn("length $LEN", self.content)
+
+    def test_invalid_vm_name_rejected(self):
+        env = dict(STORE_ENV)
+        env["FDE_VM_NAME"] = "bad;name"
+        result = subprocess.run(["bash", str(STORE)], capture_output=True, text=True,
+                                timeout=10, env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Invalid FDE_VM_NAME", result.stderr)
+
+    def test_short_key_rejected(self):
+        env = dict(STORE_ENV)
+        env["FDE_RECOVERY_KEY_B64"] = "AAAA"
+        result = subprocess.run(["bash", str(STORE)], capture_output=True, text=True,
+                                timeout=10, env=env)
+        self.assertNotEqual(result.returncode, 0)
+
+
+class TestRotateRecoveryKey(unittest.TestCase):
+    def setUp(self):
+        self.content = ROTATE.read_text()
+
+    def test_contract(self):
+        self.assertIn("FDE_OLD_KEY_B64:?FDE_OLD_KEY_B64 is required", self.content)
+        self.assertIn("luksAddKey", self.content)
+        self.assertIn("luksRemoveKey", self.content)
+        # add-before-remove ordering is the safety property
+        self.assertLess(self.content.index("luksAddKey"), self.content.index("luksRemoveKey"))
+        # keys live in trap-cleaned mktemp files only
+        self.assertIn("mktemp -d", self.content)
+        self.assertIn("trap 'rm -rf", self.content)
+        self.assertIn("--test-passphrase", self.content)
+
+    def test_missing_device_fails_cleanly(self):
+        env = {"FDE_LUKS_DEVICE": "/dev/null",
+               "FDE_OLD_KEY_B64": "A" * 43}
+        result = subprocess.run(["bash", str(ROTATE)], capture_output=True, text=True,
+                                timeout=10, env=env)
+        self.assertNotEqual(result.returncode, 0)
+
+
+class TestMainTfEscrow(unittest.TestCase):
+    def test_escrow_is_opt_in_and_after_verified_boot(self):
+        self.assertIn('count      = var.openbao_addr != "" && var.vm_name != "" ? 1 : 0',
+                      MAIN_TF)
+        self.assertIn(
+            "depends_on = [null_resource.fde_verify_1]",
+            MAIN_TF.split('resource "null_resource" "fde_store_recovery_key"')[1],
+        )
 
 
 if __name__ == "__main__":
