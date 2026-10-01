@@ -64,12 +64,12 @@ PY
 unset KEY
 
 # KV v2 write; the path is per-VM so a write never clobbers other keys
-curl -fsS -X POST -H @"$WORK/hdr" -H "Content-Type: application/json" \
+curl -fsSk --connect-timeout 10 --max-time 30 -X POST -H @"$WORK/hdr" -H "Content-Type: application/json" \
   -d @"$WORK/body" \
   "$OPENBAO_ADDR/v1/secret/data/orchestrator/infra/fde/$FDE_VM_NAME" >/dev/null
 
 # verify with a masked read (length check only)
-LEN=$(curl -fsS -H @"$WORK/hdr" \
+LEN=$(curl -fsSk --connect-timeout 10 --max-time 30 -H @"$WORK/hdr" \
   "$OPENBAO_ADDR/v1/secret/data/orchestrator/infra/fde/$FDE_VM_NAME" \
   | python3 -c "import sys,json; print(len(json.load(sys.stdin)['data']['data']['value']))")
 echo "store-recovery-key: orchestrator/infra/fde/$FDE_VM_NAME stored (length $LEN, verified)"
