@@ -31,7 +31,9 @@ resource "null_resource" "wait_for_cloud_init" {
     inline = [
       "echo 'Waiting for cloud-init to complete...'",
       "sudo cloud-init status --wait || true",
-      "echo 'Cloud-init finished'",
+      "echo 'Cloud-init finished; settling 120s (other provisioners may trigger reboots, e.g. ArgoCD RHCK)...'",
+      "sudo bash -c 'while [ \"$(cut -d. -f1 /proc/uptime)\" -lt 120 ]; do sleep 5; done'",
+      "echo 'System settled'",
     ]
   }
 }
