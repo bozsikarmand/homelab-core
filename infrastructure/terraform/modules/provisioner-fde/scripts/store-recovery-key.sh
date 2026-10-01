@@ -63,10 +63,23 @@ print(json.dumps({"data": {"value": sys.argv[1]}}))
 PY
 unset KEY
 
-# KV v2 write; the path is per-VM so a write never clobbers other keys
-curl -fsSk --connect-timeout 10 --max-time 30 -X POST -H @"$WORK/hdr" -H "Content-Type: application/json" \
-  -d @"$WORK/body" \
-  "$OPENBAO_ADDR/v1/secret/data/orchestrator/infra/fde/$FDE_VM_NAME" >/dev/null
+# KV v2 write; the path is per-VM so a write never clobbers other keys.
+# Retry with backoff: on freshly converted VMs the vault service itself may
+# still be starting when this runs (observed on the OpenBao VM: connection
+# refused right after its first encrypted boot). The key is valid from
+# enrollment onward, so a delayed store is harmless.
+stored=0
+for attempt in $(seq 1 40); do
+  if curl -fsSk --connect-timeout 10 --max-time 30 -X POST -H @"$WORK/hdr" -H "Content-Type: application/json" \
+    -d @"$WORK/body" \
+    "$OPENBAO_ADDR/v1/secret/data/orchestrator/infra/fde/$FDE_VM_NAME" >/dev/null 2>&1; then
+    stored=1
+    break
+  fi
+  echo "store-recovery-key: OpenBao not ready (attempt $attempt/40), waiting 15s..."
+  sleep 15
+done
+[[ "$stored" == "1" ]] || { echo "store-recovery-key: OpenBao did not become ready in time" >&2; exit 1; }
 
 # verify with a masked read (length check only)
 LEN=$(curl -fsSk --connect-timeout 10 --max-time 30 -H @"$WORK/hdr" \
