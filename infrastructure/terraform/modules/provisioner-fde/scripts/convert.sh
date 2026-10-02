@@ -97,10 +97,19 @@ mkfs.xfs -f -L fde-root "$ROOT_DEV" >/dev/null
 
 # --- copy rootfs ----------------------------------------------------------------
 log "copying root filesystem (rsync, this can take a while)"
-mkdir -p "$MNT"
-mount "$ROOT_DEV" "$MNT"
-# -x keeps us on the rootfs (excludes /boot, /boot/efi, /dev, /proc, /sys, /run)
-rsync -aAXH -x --exclude=/mnt/fde --exclude=/tmp/fde.env / "$MNT/"
+# Live services churn files during the copy (observed on the orchestrator VM:
+# rootless podman overlay tmp files vanished mid-rsync, exit 24). Run TWO
+# passes — the second re-syncs what changed — and accept exit 24 (vanished
+# files are by definition gone on the source too); every other rsync error
+# stays fatal.
+rsync_pass() {
+  rsync -aAXH -x --exclude=/mnt/fde --exclude=/tmp/fde.env / "$MNT/" || {
+    local rc=$?
+    [[ $rc -eq 24 ]] || return "$rc"
+  }
+}
+rsync_pass || fail "root rsync failed"
+rsync_pass || fail "root rsync second pass failed"
 
 log "copying /boot and ESP"
 mkdir -p "$MNT/boot"
