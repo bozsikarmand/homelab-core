@@ -137,7 +137,12 @@ if [[ -n "$OLD_VG" ]]; then
 fi
 {
   grep -v '^[[:space:]]*$' "$FSTAB_TMP" || true
-  echo "UUID=$NEW_ROOT_UUID / xfs defaults 0 0"
+  # Root entry MUST use the same device spec as the kernel cmdline
+  # (root=/dev/mapper/fde-root): a UUID= entry generates a SECOND mount unit
+  # for /sysroot during initrd-parse-etc's daemon-reload, the two units race,
+  # and sysroot can be left unmounted ('Can't mount root filesystem') —
+  # timing-dependent (observed: identical builds booting both ways).
+  echo "$ROOT_DEV / xfs defaults 0 0"
   echo "UUID=$NEW_BOOT_UUID /boot xfs defaults 0 0"
   echo "UUID=$NEW_EFI_UUID /boot/efi vfat umask=0077,shortname=winnt 0 2"
 } > "$MNT/etc/fstab.new"
