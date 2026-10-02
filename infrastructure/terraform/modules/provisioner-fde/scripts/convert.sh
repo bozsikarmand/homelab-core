@@ -263,8 +263,18 @@ else
 fi
 
 # --- unmount ------------------------------------------------------------------------
-umount "$MNT/boot/efi" "$MNT/boot" "$MNT/sys" "$MNT/proc" "$MNT/dev" "$MNT"
-cryptsetup close "$MAP_NAME"
+# Best-effort, recursive first: on some VMs the copy target can be detached
+# before the epilogue runs (observed live: 'umount: /mnt/fde: not mounted',
+# exit 32, after an otherwise fully successful conversion). A leftover mapper
+# is harmless (the upcoming reboot clears it); a still-MOUNTED root is not.
+if findmnt -n "$MNT" >/dev/null 2>&1; then
+  umount -R "$MNT" >/dev/null 2>&1 || true
+  umount "$MNT" >/dev/null 2>&1 || true
+fi
+if findmnt -n "$MNT" >/dev/null 2>&1; then
+  fail "$MNT is still mounted after unmount attempts"
+fi
+cryptsetup close "$MAP_NAME" 2>/dev/null || true
 
 # the keyslot is enrolled and the env file is no longer needed
 rm -f "$ENV_FILE"
