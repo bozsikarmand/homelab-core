@@ -298,6 +298,11 @@ resource "proxmox_virtual_environment_vm" "vm" {
       # Ignore cloud-init changes after creation
       initialization[0].user_data_file_id,
       initialization[0].vendor_data_file_id,
+      # Boot order is owned by the kickstart host scripts: pre-install it
+      # points at the installer media (ide0), after finalize at the disk
+      # only — a plan-time value would fight that lifecycle (observed:
+      # 'invalid bootorder: device ide0 does not exist' on re-apply)
+      boot_order,
     ]
   }
 }
