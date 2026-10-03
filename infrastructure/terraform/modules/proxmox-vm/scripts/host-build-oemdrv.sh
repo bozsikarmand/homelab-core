@@ -1,0 +1,113 @@
+#!/bin/bash
+set -euo pipefail
+
+# host-build-oemdrv.sh — build the per-VM OEMDRV ISO (ks.cfg) on the Proxmox
+# host. Anaconda automatically searches for media labeled OEMDRV and uses
+# ks.cfg from it — this is how the installer is driven non-interactively
+# without remastering the boot ISO.
+#
+# All values travel in a script on ssh stdin (values embedded as base64 where
+# secret); the passphrase never appears in any argv. The ISO is rebuilt
+# whenever the ks-relevant inputs change (terraform triggers).
+FDE_VM_NAME="${FDE_VM_NAME:?FDE_VM_NAME is required}"
+FDE_IP_CIDR="${FDE_IP_CIDR:?FDE_IP_CIDR is required}"
+FDE_GATEWAY="${FDE_GATEWAY:?FDE_GATEWAY is required (may be empty for dhcp)}"
+FDE_DNS="${FDE_DNS:?FDE_DNS is required}"
+FDE_ISO_NAME="${FDE_ISO_NAME:?FDE_ISO_NAME is required}"
+FDE_PASSPHRASE_B64="${FDE_PASSPHRASE_B64:?FDE_PASSPHRASE_B64 is required}"
+PROXMOX_HOST="${PROXMOX_HOST:?PROXMOX_HOST is required}"
+PROXMOX_USER="${PROXMOX_USER:-root}"
+PROXMOX_KEY_PATH="${PROXMOX_KEY_PATH:?PROXMOX_KEY_PATH is required}"
+
+[[ "$FDE_VM_NAME" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || { echo "Invalid FDE_VM_NAME" >&2; exit 1; }
+[[ "$FDE_ISO_NAME" =~ ^[a-z0-9._-]+\.iso$ ]] || { echo "Invalid FDE_ISO_NAME" >&2; exit 1; }
+[[ ${#FDE_PASSPHRASE_B64} -ge 43 ]] || { echo "FDE_PASSPHRASE_B64 too short" >&2; exit 1; }
+
+SSH_OPTS=(
+  -o StrictHostKeyChecking=accept-new
+  -o UserKnownHostsFile=/dev/null
+  -o ConnectTimeout=10
+  -o BatchMode=yes
+  -o IdentitiesOnly=yes
+  -i "$PROXMOX_KEY_PATH"
+)
+
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+chmod 700 "$WORK"
+{
+  printf 'VM_NAME=%q\n' "$FDE_VM_NAME"
+  printf 'IP_CIDR=%q\n' "$FDE_IP_CIDR"
+  printf 'GATEWAY=%q\n' "$FDE_GATEWAY"
+  printf 'DNS=%q\n' "$FDE_DNS"
+  printf 'ISO_NAME=%q\n' "$FDE_ISO_NAME"
+  printf 'PW_B64=%q\n' "$FDE_PASSPHRASE_B64"
+  cat <<'REMOTE'
+set -euo pipefail
+umask 077
+TMPD=$(mktemp -d); trap 'rm -rf "$TMPD"' EXIT
+PW=$(printf '%s' "$PW_B64" | base64 -d)
+unset PW_B64
+PW_ESC=${PW//\'/\'\\\'\'}
+
+IP="${IP_CIDR%%/*}"
+PREFIX="${IP_CIDR##*/}"
+case "$PREFIX" in
+  24) NM="255.255.255.0" ;;
+  16) NM="255.255.0.0" ;;
+  *)  echo "unsupported prefix /$PREFIX (extend host-build-oemdrv.sh)" >&2; exit 1 ;;
+esac
+GW_LINE=""
+if [[ -n "$GATEWAY" ]]; then
+  GW_LINE="network --bootproto=static --device=link --activate --ip=${IP} --netmask=${NM} --gateway=${GATEWAY} --nameserver=${DNS} --hostname=${VM_NAME}"
+else
+  GW_LINE="network --bootproto=dhcp --device=link --activate --hostname=${VM_NAME}"
+fi
+
+cat > "$TMPD/ks.cfg" <<EOF
+# OL9 kickstart — LUKS install with TPM enrollment (ADR-005 install-time model)
+# fde-passphrase: ${PW_ESC}
+lang en_US.UTF-8
+keyboard us
+timezone UTC
+${GW_LINE}
+rootpw --lock
+sshkey --username=root "disabled"
+clearpart --all --initlabel
+part /boot/efi --fstype=efi --size=512 --fsoptions="umask=0077,shortname=winnt"
+part /boot --fstype=xfs --size=1024
+part pv.01 --size=1 --grow --encrypted --passphrase='${PW_ESC}' --luks-version=luks2
+volgroup vg_main pv.01
+logvol / --vgname=vg_main --name=lv_root --fstype=xfs --size=4096 --grow
+bootloader --location=mbr
+%packages
+@^minimal-environment
+cloud-init
+qemu-guest-agent
+rsync
+%end
+%post --nochroot
+# TPM2 enrollment: explicitly empty PCR list (vTPM-possession binding; see ADR-005)
+PW=\$(sed -n 's/^# fde-passphrase: //p' /run/install/ks.cfg)
+printf '%s' "\$PW" > /tmp/fde-pw; chmod 600 /tmp/fde-pw; unset PW
+LUKS=\$(blkid -t TYPE=crypto_LUKS -o device | head -1)
+if chroot /mnt/sysroot systemd-cryptenroll --unlock-key-file=/tmp/fde-pw --tpm2-device=auto --tpm2-pcrs= "\$LUKS"; then
+  echo "fde: TPM2 token enrolled on \$LUKS"
+else
+  echo "fde: TPM2 enrollment FAILED" | tee /mnt/sysroot/root/FDE-ENROLL-FAILED
+fi
+rm -f /tmp/fde-pw
+%end
+reboot
+EOF
+unset PW
+
+OUT="/var/lib/vz/template/iso/${ISO_NAME}"
+genisoimage -quiet -V OEMDRV -volset OEMDRV -J -R -o "$OUT" "$TMPD/ks.cfg" 2>/dev/null \
+  || genisoimage -quiet -V OEMDRV -J -R -o "$OUT" "$TMPD"
+chmod 644 "$OUT"
+echo "host-build-oemdrv: ${ISO_NAME} built ($(wc -c < "$OUT") bytes, volume OEMDRV)"
+REMOTE
+} > "$WORK/remote.sh"
+chmod 600 "$WORK/remote.sh"
+
+ssh "${SSH_OPTS[@]}" "$PROXMOX_USER@$PROXMOX_HOST" 'bash -s' < "$WORK/remote.sh"

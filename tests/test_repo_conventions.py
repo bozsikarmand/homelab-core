@@ -42,7 +42,7 @@ EXTERNAL_SCRIPT_REFS = {
     "provisioner-openbao/scripts/harden-openbao.sh": (
         "manual operator hardening tool (audit/P6); invoked ad hoc over SSH"
     ),
-    "provisioner-fde/scripts/rotate-recovery-key.sh": (
+    "provisioner-fde-finalize/scripts/rotate-recovery-key.sh": (
         "manual operator rotation tool; invoked ad hoc over SSH per the FDE runbook section"
     ),
 }

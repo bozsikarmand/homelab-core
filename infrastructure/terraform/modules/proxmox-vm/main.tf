@@ -14,28 +14,23 @@ terraform {
 
 locals {
   # Determine cloud image URL based on OS type and version
-  cloud_image_url = var.clone_template == null ? var.cloud_image_urls[var.os_type][var.os_version] : null
+  cloud_image_url = var.clone_template == null && var.install_mode == "cloud-image" ? var.cloud_image_urls[var.os_type][var.os_version] : null
 
   # Determine cloud image checksum (null for images without a published checksum)
-  cloud_image_checksum = var.clone_template == null ? var.cloud_image_checksums[var.os_type][var.os_version] : null
+  cloud_image_checksum = local.cloud_image_url != null ? var.cloud_image_checksums[var.os_type][var.os_version] : null
 
   # Generate filename from URL - keep the original extension so Proxmox can detect
   # the source image format correctly during import (qcow2 images are converted to
   # raw by the disk file_format setting below).
   cloud_image_filename = local.cloud_image_url != null ? basename(local.cloud_image_url) : null
 
+  # Boot ISO for kickstart installs
+  boot_iso_url      = var.install_mode == "kickstart" ? var.boot_iso_urls[var.os_type][var.os_version] : null
+  boot_iso_checksum = var.install_mode == "kickstart" ? var.boot_iso_checksums[var.os_type][var.os_version] : null
+  boot_iso_filename = local.boot_iso_url != null ? basename(local.boot_iso_url) : null
+
   # Data disk storage pool defaults to main storage pool
   data_disk_storage = var.data_disk_storage_pool != null ? var.data_disk_storage_pool : var.storage_pool
-
-  # FDE boot disk size defaults to the main disk size
-  fde_disk_size = var.fde_disk_size != null ? var.fde_disk_size : var.disk_size
-
-  # Guest kernel device prefixes per disk bus (index 0 = a, 1 = b)
-  disk_prefix = {
-    virtio = "vd"
-    scsi   = "sd"
-    sata   = "sd"
-  }
 
   # Network configuration for cloud-init
   ip_config = var.ip_address == "dhcp" ? "ip=dhcp" : "ip=${var.ip_address}${var.gateway != null ? ",gw=${var.gateway}" : ""}"
@@ -44,9 +39,9 @@ locals {
   cloud_init_user_data_filename = var.cloud_init_user_data != null ? "${var.vm_name}-cloud-init.yaml" : null
 }
 
-# Download cloud image if not using template
+# Download cloud image if not using template (cloud-image mode only)
 resource "proxmox_download_file" "cloud_image" {
-  count = var.clone_template == null ? 1 : 0
+  count = var.clone_template == null && var.install_mode == "cloud-image" ? 1 : 0
 
   content_type = "import"
   datastore_id = var.cloud_image_datastore
@@ -59,6 +54,51 @@ resource "proxmox_download_file" "cloud_image" {
   overwrite_unmanaged     = true
   checksum_algorithm      = local.cloud_image_checksum != null ? "sha256" : null
   decompression_algorithm = null
+}
+
+# Download the OS boot ISO for kickstart installs (shared across VMs)
+resource "proxmox_download_file" "boot_iso" {
+  count = var.install_mode == "kickstart" ? 1 : 0
+
+  content_type = "iso"
+  datastore_id = var.cloud_image_datastore
+  node_name    = var.target_node
+  url          = local.boot_iso_url
+  file_name    = local.boot_iso_filename
+  checksum     = local.boot_iso_checksum
+
+  overwrite           = false
+  overwrite_unmanaged = true
+  checksum_algorithm  = local.boot_iso_checksum != null ? "sha256" : null
+}
+
+# Build the per-VM OEMDRV ISO (ks.cfg with the LUKS passphrase) on the Proxmox
+# host BEFORE the VM is created, so the installer finds it at first boot.
+resource "null_resource" "build_oemdrv" {
+  count = var.install_mode == "kickstart" ? 1 : 0
+
+  triggers = {
+    vm_name     = var.vm_name
+    ip_address  = var.ip_address
+    gateway     = var.gateway != null ? var.gateway : ""
+    iso_name    = var.oemdrv_iso_name
+    passphrase  = sha256(var.fde_recovery_passphrase != null ? var.fde_recovery_passphrase : "unset")
+  }
+
+  provisioner "local-exec" {
+    command = "${path.module}/scripts/host-build-oemdrv.sh"
+    environment = {
+      FDE_VM_NAME        = var.vm_name
+      FDE_IP_CIDR        = var.ip_address
+      FDE_GATEWAY        = var.gateway != null ? var.gateway : ""
+      FDE_DNS            = join(",", var.dns_servers)
+      FDE_ISO_NAME       = var.oemdrv_iso_name
+      FDE_PASSPHRASE_B64 = var.fde_recovery_passphrase != null ? base64encode(var.fde_recovery_passphrase) : ""
+      PROXMOX_HOST       = var.ssh_jump_host != null && var.ssh_jump_host != "" ? var.ssh_jump_host : ""
+      PROXMOX_USER       = var.ssh_bastion_user
+      PROXMOX_KEY_PATH   = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+    }
+  }
 }
 
 # Upload cloud-init user data as snippet
@@ -75,7 +115,8 @@ resource "proxmox_virtual_environment_file" "cloud_init_user_data" {
   }
 }
 
-# Create the VM
+# Create the VM. In kickstart mode it is created STOPPED — the start_install
+# step attaches the installer ISO + OEMDRV, sets the boot order and starts it.
 resource "proxmox_virtual_environment_vm" "vm" {
   name        = var.vm_name
   node_name   = var.target_node
@@ -83,7 +124,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
   description = var.description
   tags        = var.tags
 
-  # Clone from template or use cloud image
+  # Clone from template or use cloud image (cloud-image mode only)
   dynamic "clone" {
     for_each = var.clone_template != null ? [1] : []
     content {
@@ -118,7 +159,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
     pre_enrolled_keys = false
   }
 
-  # Boot disk
+  # Boot disk (kickstart mode: blank disk for Anaconda; cloud-image: imported)
   disk {
     datastore_id = var.storage_pool
     interface    = "${var.disk_type}0"
@@ -128,17 +169,16 @@ resource "proxmox_virtual_environment_vm" "vm" {
     discard      = var.disk_discard ? "on" : "ignore"
     iothread     = var.disk_iothread
 
-    # Use cloud image if not cloning
-    import_from = var.clone_template == null ? proxmox_download_file.cloud_image[0].id : null
+    # Use cloud image if not cloning (cloud-image mode only)
+    import_from = var.clone_template == null && var.install_mode == "cloud-image" ? proxmox_download_file.cloud_image[0].id : null
   }
 
-  # Data disk (optional) — index 1 normally, shifted to 2 when the FDE boot
-  # disk occupies index 1 (see ADR-005)
+  # Data disk (optional)
   dynamic "disk" {
     for_each = var.data_disk_enabled ? [1] : []
     content {
       datastore_id = local.data_disk_storage
-      interface    = "${var.disk_type}${var.fde_enabled ? 2 : 1}"
+      interface    = "${var.disk_type}1"
       size         = tonumber(replace(var.data_disk_size, "G", ""))
       file_format  = "raw"
       ssd          = var.disk_ssd
@@ -147,23 +187,9 @@ resource "proxmox_virtual_environment_vm" "vm" {
     }
   }
 
-  # FDE boot disk (optional) — receives the LUKS root copy (see ADR-005)
-  dynamic "disk" {
-    for_each = var.fde_enabled ? [1] : []
-    content {
-      datastore_id = var.storage_pool
-      interface    = "${var.disk_type}1"
-      size         = tonumber(replace(local.fde_disk_size, "G", ""))
-      file_format  = "raw"
-      ssd          = var.disk_ssd
-      discard      = var.disk_discard ? "on" : "ignore"
-      iothread     = var.disk_iothread
-    }
-  }
-
-  # vTPM 2.0 state (required for TPM-bound LUKS unlock)
+  # vTPM 2.0 (install-time TPM enrollment needs it attached before first boot)
   dynamic "tpm_state" {
-    for_each = var.fde_enabled ? [1] : []
+    for_each = var.tpm_state_enabled ? [1] : []
     content {
       datastore_id = var.tpm_state_datastore != null ? var.tpm_state_datastore : var.storage_pool
       version      = "v2.0"
@@ -222,15 +248,15 @@ resource "proxmox_virtual_environment_vm" "vm" {
     type = "virtio"
   }
 
-  # Serial console (for cloud-init debugging)
+  # Serial console (for install/boot debugging)
   serial_device {
     device = "socket"
   }
 
-  # Boot settings
+  # Boot settings — kickstart mode starts stopped
   on_boot    = var.onboot
-  started    = true
-  boot_order = ["virtio0", "net0"]
+  started    = var.install_mode == "kickstart" ? false : true
+  boot_order = var.install_mode == "kickstart" ? ["ide2", "virtio0", "net0"] : ["virtio0", "net0"]
 
   # Startup behavior
   startup {
@@ -261,6 +287,31 @@ resource "proxmox_virtual_environment_vm" "vm" {
   }
 }
 
+# Kickstart mode: attach installer ISO (ide2) + OEMDRV (ide3), boot from the
+# ISO and start the VM. Runs on the Proxmox host via SSH (the provider
+# supports only one cdrom, hence the host-side step).
+resource "null_resource" "start_install" {
+  count = var.install_mode == "kickstart" ? 1 : 0
+
+  depends_on = [null_resource.build_oemdrv, proxmox_virtual_environment_vm.vm]
+
+  triggers = {
+    vm_id = proxmox_virtual_environment_vm.vm.id
+  }
+
+  provisioner "local-exec" {
+    command = "${path.module}/scripts/host-start-install.sh"
+    environment = {
+      FDE_VM_ID     = tostring(proxmox_virtual_environment_vm.vm.vm_id)
+      BOOT_ISO_PATH = "${var.cloud_image_datastore}:iso/${local.boot_iso_filename}"
+      OEMDRV_PATH   = "${var.cloud_image_datastore}:iso/${var.oemdrv_iso_name}"
+      PROXMOX_HOST  = var.ssh_jump_host != null && var.ssh_jump_host != "" ? var.ssh_jump_host : ""
+      PROXMOX_USER  = var.ssh_bastion_user
+      PROXMOX_KEY_PATH = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+    }
+  }
+}
+
 # Wait for VM to be ready
 resource "null_resource" "wait_for_vm" {
   depends_on = [proxmox_virtual_environment_vm.vm]
@@ -274,6 +325,8 @@ resource "null_resource" "wait_for_vm" {
       SSH_JUMP_HOST        = var.ssh_jump_host != null ? var.ssh_jump_host : ""
       SSH_BASTION_USER     = var.ssh_bastion_user
       SSH_BASTION_KEY_PATH = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+      # kickstart install takes 10-20 min before SSH comes up
+      SSH_WAIT_ATTEMPTS = var.install_mode == "kickstart" ? "240" : "60"
     }
   }
 }

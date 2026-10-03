@@ -192,21 +192,58 @@ variable "data_disk_storage_pool" {
   default     = null
 }
 
-# Full-disk encryption (TPM-bound LUKS) — see homelab-orchestrator ADR-005.
-# When enabled, a second boot disk (fde disk) and a vTPM 2.0 are created
-# alongside the cloud-image boot disk; provisioner-fde converts the VM to
-# boot from the encrypted disk and wipes the plaintext disk after verified
-# unattended unlock.
-variable "fde_enabled" {
-  description = "Enable per-VM full-disk encryption (adds FDE boot disk + vTPM)"
-  type        = bool
-  default     = false
+# Full-disk encryption — install-time model (ADR-005, revised 2026-10-02):
+# the VM is installed onto LUKS by Anaconda via kickstart (OEMDRV media),
+# the vTPM is enrolled in %post. No post-hoc conversion.
+variable "install_mode" {
+  description = "cloud-image (default) or kickstart (Anaconda install onto LUKS)"
+  type        = string
+  default     = "cloud-image"
+
+  validation {
+    condition     = contains(["cloud-image", "kickstart"], var.install_mode)
+    error_message = "install_mode must be cloud-image or kickstart."
+  }
 }
 
-variable "fde_disk_size" {
-  description = "FDE boot disk size (defaults to disk_size); must fit the root filesystem copy"
+# Boot ISO for kickstart installs (pinned Oracle Linux boot media + checksum)
+variable "boot_iso_urls" {
+  description = "Boot ISO URLs per OS type/version (kickstart mode)"
+  type        = map(map(string))
+  default = {
+    oracle = {
+      "9" = "https://yum.oracle.com/ISOS/OracleLinux/OL9/u6/x86_64/OL9U6-x86_64-boot-uek.iso"
+    }
+  }
+}
+
+variable "boot_iso_checksums" {
+  description = "SHA256 checksums for boot_iso_urls (Oracle Linux signed checksum file)"
+  type        = map(map(string))
+  default = {
+    oracle = {
+      "9" = "499dd0df496f9bd06d0d3083a572504b51aca5a4428bcbff51a68c47925bcbad"
+    }
+  }
+}
+
+variable "oemdrv_iso_name" {
+  description = "Per-VM OEMDRV ISO name on the ISO datastore (kickstart mode); deleted by the finalize step after install"
   type        = string
   default     = null
+}
+
+variable "fde_recovery_passphrase" {
+  description = "Random per-VM LUKS passphrase for kickstart installs (baked into the OEMDRV ks.cfg, escrowed to OpenBao by provisioner-fde-finalize)"
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "tpm_state_enabled" {
+  description = "Attach a vTPM 2.0 (required for install-time TPM enrollment)"
+  type        = bool
+  default     = false
 }
 
 variable "tpm_state_datastore" {

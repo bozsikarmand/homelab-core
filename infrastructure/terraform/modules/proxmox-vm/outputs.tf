@@ -57,16 +57,6 @@ output "hardware_info" {
 }
 
 output "fde_enabled" {
-  description = "Whether per-VM full-disk encryption is provisioned (ADR-005)"
-  value       = var.fde_enabled
-}
-
-output "fde_disk_guest_device" {
-  description = "Guest device of the FDE boot disk (provisioner-fde converts this to LUKS root)"
-  value       = var.fde_enabled ? "${lookup(local.disk_prefix, var.disk_type, "vd")}b" : null
-}
-
-output "original_boot_guest_device" {
-  description = "Guest device of the original cloud-image boot disk (kept as rollback until the wipe gate)"
-  value       = var.fde_enabled ? "${lookup(local.disk_prefix, var.disk_type, "vd")}a" : null
+  description = "Whether the VM is installed onto LUKS (kickstart mode, ADR-005)"
+  value       = var.install_mode == "kickstart"
 }

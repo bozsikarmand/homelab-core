@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+
+# host-start-install.sh — kickstart mode: attach the installer ISO (ide2) and
+# the OEMDRV ISO (ide3), ensure boot order is cdrom-first, and start the VM.
+# Runs on the Proxmox host via SSH. The bpg provider exposes only one cdrom,
+# so the second media is attached here (the VM is created stopped).
+FDE_VM_ID="${FDE_VM_ID:?FDE_VM_ID is required}"
+BOOT_ISO_PATH="${BOOT_ISO_PATH:?BOOT_ISO_PATH is required (e.g. local:iso/OL9U6-x86_64-boot-uek.iso)}"
+OEMDRV_PATH="${OEMDRV_PATH:?OEMDRV_PATH is required (e.g. local:iso/<vm>-oemdrv.iso)}"
+PROXMOX_HOST="${PROXMOX_HOST:?PROXMOX_HOST is required}"
+PROXMOX_USER="${PROXMOX_USER:-root}"
+PROXMOX_KEY_PATH="${PROXMOX_KEY_PATH:?PROXMOX_KEY_PATH is required}"
+
+[[ "$FDE_VM_ID" =~ ^[0-9]+$ ]] || { echo "Invalid FDE_VM_ID" >&2; exit 1; }
+[[ "$BOOT_ISO_PATH" =~ ^[a-z0-9_-]+:iso/[A-Za-z0-9._-]+$ ]] || { echo "Invalid BOOT_ISO_PATH" >&2; exit 1; }
+[[ "$OEMDRV_PATH" =~ ^[a-z0-9_-]+:iso/[A-Za-z0-9._-]+$ ]] || { echo "Invalid OEMDRV_PATH" >&2; exit 1; }
+[[ "$PROXMOX_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "Invalid PROXMOX_USER" >&2; exit 1; }
+[[ "$PROXMOX_HOST" =~ ^[a-zA-Z0-9_.-]+$ ]] || { echo "Invalid PROXMOX_HOST" >&2; exit 1; }
+
+SSH_OPTS=(
+  -o StrictHostKeyChecking=accept-new
+  -o UserKnownHostsFile=/dev/null
+  -o ConnectTimeout=10
+  -o BatchMode=yes
+  -o IdentitiesOnly=yes
+  -i "$PROXMOX_KEY_PATH"
+)
+
+REMOTE=$(cat <<'EOS'
+set -euo pipefail
+VM_ID="$1"
+BOOT_ISO="$2"
+OEMDRV="$3"
+qm set "$VM_ID" --ide2 "$BOOT_ISO,media=cdrom" >/dev/null
+qm set "$VM_ID" --ide3 "$OEMDRV,media=cdrom" >/dev/null
+qm set "$VM_ID" --boot order=ide2\;virtio0\;net0 >/dev/null
+qm start "$VM_ID" >/dev/null
+echo "host-start-install: VM $VM_ID installing from $BOOT_ISO (ks: $OEMDRV)"
+EOS
+)
+
+ssh "${SSH_OPTS[@]}" "$PROXMOX_USER@$PROXMOX_HOST" \
+  "bash -s -- '$FDE_VM_ID' '$BOOT_ISO_PATH' '$OEMDRV_PATH'" <<<"$REMOTE"

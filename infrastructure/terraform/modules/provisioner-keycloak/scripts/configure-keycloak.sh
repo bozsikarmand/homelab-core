@@ -184,6 +184,22 @@ else
   echo "WARNING: OTP sub-flow not found in browser flow"
 fi
 
+# Brute-force protection: the OTP-required browser flow alone does not
+# rate-limit password guessing — an attacker can hammer OTP attempts
+# without ever locking an account (audit 2026-09-30 found it OFF).
+# Field set verified against this Keycloak build: maxLoginFailures and
+# minQuickLoginWaitSeconds were REMOVED from RealmRepresentation and
+# reject the whole update if sent.
+echo "Enabling realm brute-force protection..."
+podman exec keycloak /opt/keycloak/bin/kcadm.sh update "realms/${REALM}" \
+  -s bruteForceProtected=true \
+  -s permanentLockout=false \
+  -s maxFailureWaitSeconds=900 \
+  -s quickLoginCheckMilliSeconds=1000 \
+  -s waitIncrementSeconds=60 \
+  2>/dev/null && echo "Brute-force protection enabled." \
+  || echo "WARNING: Failed to enable brute-force protection"
+
 # Service-account client for DEPLOY-TIME kcadm access. The realm requires
 # OTP for every user, so a user+password direct grant can never
 # authenticate (invalid_grant) — a client-credentials service account

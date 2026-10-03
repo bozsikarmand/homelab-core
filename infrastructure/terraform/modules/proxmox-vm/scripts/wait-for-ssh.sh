@@ -11,6 +11,8 @@ SSH_PRIVATE_KEY_PATH="${SSH_PRIVATE_KEY_PATH:?SSH_PRIVATE_KEY_PATH is required}"
 SSH_JUMP_HOST="${SSH_JUMP_HOST:-}"
 SSH_BASTION_USER="${SSH_BASTION_USER:-root}"
 SSH_BASTION_KEY_PATH="${SSH_BASTION_KEY_PATH:-$SSH_PRIVATE_KEY_PATH}"
+SSH_WAIT_ATTEMPTS="${SSH_WAIT_ATTEMPTS:-60}"
+[[ "$SSH_WAIT_ATTEMPTS" =~ ^[0-9]+$ ]] || { echo "Invalid SSH_WAIT_ATTEMPTS" >&2; exit 1; }
 
 # Validate inputs before use. The IP regex is semantic (0-255 octets),
 # not just shape: a malformed IP would otherwise send ssh into its
@@ -45,7 +47,7 @@ if [[ -n "$SSH_JUMP_HOST" ]]; then
   SSH_OPTS+=(-o "ProxyCommand=ssh -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o IdentitiesOnly=yes -i $SSH_BASTION_KEY_PATH -W %h:%p $SSH_BASTION_USER@$SSH_JUMP_HOST")
 fi
 
-for i in $(seq 1 60); do
+for i in $(seq 1 "$SSH_WAIT_ATTEMPTS"); do
   if ssh "${SSH_OPTS[@]}" "$SSH_USER@$VM_IP" 'echo ready' 2>/dev/null; then
     echo "VM is ready!"
     exit 0
