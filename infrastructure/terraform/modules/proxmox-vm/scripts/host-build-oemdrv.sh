@@ -65,10 +65,12 @@ fi
 
 cat > "$TMPD/ks.cfg" <<EOF
 # OL9 kickstart — LUKS install with TPM enrollment (ADR-005 install-time model)
+# The boot ISO is kernel-only; the full DVD carries the package repo (cdrom).
 # fde-passphrase: ${PW_ESC}
 lang en_US.UTF-8
 keyboard us
 timezone UTC
+cdrom
 ${GW_LINE}
 rootpw --lock
 clearpart --all --initlabel
