@@ -32,6 +32,14 @@ locals {
   # Data disk storage pool defaults to main storage pool
   data_disk_storage = var.data_disk_storage_pool != null ? var.data_disk_storage_pool : var.storage_pool
 
+  # Host-side media steps (ensure ISO / OEMDRV build / install start) run in
+  # the chain context (bootstrap VM), where ssh_jump_host is NOT set: the
+  # Proxmox host is directly reachable at its LAN address, and the deploy key
+  # (ssh_private_key_path) is authorized for root there. ssh_jump_host wins
+  # when set (workstation-side applies).
+  media_proxmox_host = var.ssh_jump_host != null && var.ssh_jump_host != "" ? var.ssh_jump_host : "192.168.1.156"
+  media_proxmox_key  = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+
   # Network configuration for cloud-init
   ip_config = var.ip_address == "dhcp" ? "ip=dhcp" : "ip=${var.ip_address}${var.gateway != null ? ",gw=${var.gateway}" : ""}"
 
@@ -72,9 +80,9 @@ resource "null_resource" "ensure_iso" {
       ISO_NAME         = local.boot_iso_filename
       ISO_URL          = local.boot_iso_url
       ISO_SHA256       = local.boot_iso_checksum
-      PROXMOX_HOST     = var.ssh_jump_host != null && var.ssh_jump_host != "" ? var.ssh_jump_host : ""
+      PROXMOX_HOST     = local.media_proxmox_host
       PROXMOX_USER     = var.ssh_bastion_user
-      PROXMOX_KEY_PATH = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+      PROXMOX_KEY_PATH = local.media_proxmox_key
     }
   }
 }
@@ -101,9 +109,9 @@ resource "null_resource" "build_oemdrv" {
       FDE_DNS            = join(",", var.dns_servers)
       FDE_ISO_NAME       = var.oemdrv_iso_name
       FDE_PASSPHRASE_B64 = var.fde_recovery_passphrase != null ? base64encode(var.fde_recovery_passphrase) : ""
-      PROXMOX_HOST       = var.ssh_jump_host != null && var.ssh_jump_host != "" ? var.ssh_jump_host : ""
+      PROXMOX_HOST       = local.media_proxmox_host
       PROXMOX_USER       = var.ssh_bastion_user
-      PROXMOX_KEY_PATH   = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+      PROXMOX_KEY_PATH   = local.media_proxmox_key
     }
   }
 }
@@ -312,9 +320,9 @@ resource "null_resource" "start_install" {
       FDE_VM_ID     = tostring(proxmox_virtual_environment_vm.vm.vm_id)
       BOOT_ISO_PATH = "${var.cloud_image_datastore}:iso/${local.boot_iso_filename}"
       OEMDRV_PATH   = "${var.cloud_image_datastore}:iso/${var.oemdrv_iso_name}"
-      PROXMOX_HOST  = var.ssh_jump_host != null && var.ssh_jump_host != "" ? var.ssh_jump_host : ""
-      PROXMOX_USER  = var.ssh_bastion_user
-      PROXMOX_KEY_PATH = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+      PROXMOX_HOST     = local.media_proxmox_host
+      PROXMOX_USER     = var.ssh_bastion_user
+      PROXMOX_KEY_PATH = local.media_proxmox_key
     }
   }
 }
