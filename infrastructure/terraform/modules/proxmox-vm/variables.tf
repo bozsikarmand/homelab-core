@@ -212,7 +212,7 @@ variable "boot_iso_urls" {
   type        = map(map(string))
   default = {
     oracle = {
-      "9" = "https://yum.oracle.com/ISOS/OracleLinux/OL9/u6/x86_64/OL9U6-x86_64-boot-uek.iso"
+      "9" = "https://yum.oracle.com/ISOS/OracleLinux/OL9/u6/x86_64/OracleLinux-R9-U6-x86_64-boot-uek.iso"
     }
   }
 }
