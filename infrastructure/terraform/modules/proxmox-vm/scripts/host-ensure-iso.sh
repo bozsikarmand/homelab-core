@@ -47,5 +47,14 @@ echo "host-ensure-iso: $ISO_NAME ready ($(du -h "$TARGET" | cut -f1))"
 EOS
 )
 
-ssh "${SSH_OPTS[@]}" "$PROXMOX_USER@$PROXMOX_HOST" \
-  "bash -s -- '$ISO_DIR' '$ISO_NAME' '$ISO_URL' '$ISO_SHA256'" <<<"$REMOTE"
+ok=0
+for attempt in 1 2 3 4 5 6; do
+  if ssh "${SSH_OPTS[@]}" "$PROXMOX_USER@$PROXMOX_HOST" \
+  "bash -s -- '$ISO_DIR' '$ISO_NAME' '$ISO_URL' '$ISO_SHA256'" <<<"$REMOTE"; then
+    ok=1
+    break
+  fi
+  echo "host-ensure-iso: attempt $attempt/6 failed, waiting 20s"
+  sleep 20
+done
+[[ "$ok" == "1" ]] || { echo "host-ensure-iso: giving up" >&2; exit 1; }

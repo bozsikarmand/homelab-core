@@ -41,5 +41,14 @@ echo "host-start-install: VM $VM_ID installing from $BOOT_ISO (ks: $OEMDRV)"
 EOS
 )
 
-ssh "${SSH_OPTS[@]}" "$PROXMOX_USER@$PROXMOX_HOST" \
-  "bash -s -- '$FDE_VM_ID' '$BOOT_ISO_PATH' '$OEMDRV_PATH'" <<<"$REMOTE"
+ok=0
+for attempt in 1 2 3 4 5 6; do
+  if ssh "${SSH_OPTS[@]}" "$PROXMOX_USER@$PROXMOX_HOST" \
+  "bash -s -- '$FDE_VM_ID' '$BOOT_ISO_PATH' '$OEMDRV_PATH'" <<<"$REMOTE"; then
+    ok=1
+    break
+  fi
+  echo "host-start-install: attempt $attempt/6 failed, waiting 20s"
+  sleep 20
+done
+[[ "$ok" == "1" ]] || { echo "host-start-install: giving up" >&2; exit 1; }

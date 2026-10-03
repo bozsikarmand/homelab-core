@@ -71,19 +71,20 @@ keyboard us
 timezone UTC
 ${GW_LINE}
 rootpw --lock
-sshkey --username=root "disabled"
 clearpart --all --initlabel
 part /boot/efi --fstype=efi --size=512 --fsoptions="umask=0077,shortname=winnt"
 part /boot --fstype=xfs --size=1024
 part pv.01 --size=1 --grow --encrypted --passphrase='${PW_ESC}' --luks-version=luks2
 volgroup vg_main pv.01
 logvol / --vgname=vg_main --name=lv_root --fstype=xfs --size=4096 --grow
-bootloader --location=mbr
 %packages
 @^minimal-environment
 cloud-init
 qemu-guest-agent
 rsync
+cryptsetup
+tpm2-tss
+tpm2-tools
 %end
 %post --nochroot
 # TPM2 enrollment: explicitly empty PCR list (vTPM-possession binding; see ADR-005)
@@ -97,7 +98,7 @@ else
 fi
 rm -f /tmp/fde-pw
 %end
-reboot
+reboot --eject
 EOF
 unset PW
 
@@ -110,4 +111,15 @@ REMOTE
 } > "$WORK/remote.sh"
 chmod 600 "$WORK/remote.sh"
 
-ssh "${SSH_OPTS[@]}" "$PROXMOX_USER@$PROXMOX_HOST" 'bash -s' < "$WORK/remote.sh"
+# Retry: the temporary bastion key may only be authorized seconds before this
+# step runs (observed first-live ambiguity), and ssh gives no cheap pre-check.
+ok=0
+for attempt in 1 2 3 4 5 6; do
+  if ssh "${SSH_OPTS[@]}" "$PROXMOX_USER@$PROXMOX_HOST" 'bash -s' < "$WORK/remote.sh"; then
+    ok=1
+    break
+  fi
+  echo "host-build-oemdrv: attempt $attempt/6 failed, waiting 20s (bastion key authorization race?)"
+  sleep 20
+done
+[[ "$ok" == "1" ]] || { echo "host-build-oemdrv: giving up" >&2; exit 1; }
