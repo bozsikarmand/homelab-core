@@ -89,16 +89,38 @@ tpm2-tss
 tpm2-tools
 %end
 %post --nochroot
-# TPM2 enrollment: explicitly empty PCR list (vTPM-possession binding; see ADR-005)
+# TPM2 enrollment: explicitly empty PCR list (vTPM-possession binding; see ADR-005).
+# NOTE: --unlock-key-file is resolved INSIDE the chroot — the keyfile must be
+# copied to the installed system's /tmp first (observed live: the prompt for a
+# passphrase at first boot = the enrollment had failed on the missing path).
 PW=\$(sed -n 's/^# fde-passphrase: //p' /run/install/ks.cfg)
 printf '%s' "\$PW" > /tmp/fde-pw; chmod 600 /tmp/fde-pw; unset PW
+cp /tmp/fde-pw /mnt/sysroot/tmp/fde-pw && chmod 600 /mnt/sysroot/tmp/fde-pw
 LUKS=\$(blkid -t TYPE=crypto_LUKS -o device | head -1)
+ok=0
 if chroot /mnt/sysroot systemd-cryptenroll --unlock-key-file=/tmp/fde-pw --tpm2-device=auto --tpm2-pcrs= "\$LUKS"; then
-  echo "fde: TPM2 token enrolled on \$LUKS"
+  ok=1
+fi
+rm -f /tmp/fde-pw /mnt/sysroot/tmp/fde-pw
+if [ "\$ok" = 1 ]; then
+  # initramfs: ensure the crypt + tpm2-tss stack is present (the stock
+  # anaconda dracut does not pull it in reliably), tag the crypttab, and add
+  # the TPM2 token attempt to the current BLS entries + future kernel installs
+  printf 'add_dracutmodules+=" crypt tpm2-tss "\n' > /mnt/sysroot/etc/dracut.conf.d/90-fde.conf
+  sed -i 's|^\(luks-[^[:space:]]*[[:space:]]\+UUID=[^[:space:]]*\)[[:space:]]\+none|\1 none tpm2-device=auto|' /mnt/sysroot/etc/crypttab
+  grep -q rd.luks.options /mnt/sysroot/etc/kernel/cmdline 2>/dev/null || echo "rd.luks.options=tpm2-device=auto" >> /mnt/sysroot/etc/kernel/cmdline
+  if [ -f /mnt/sysroot/etc/default/grub ] && ! grep -q rd.luks.options /mnt/sysroot/etc/default/grub; then
+    sed -i 's|^GRUB_CMDLINE_LINUX="\(.*\)"|GRUB_CMDLINE_LINUX="\1 rd.luks.options=tpm2-device=auto"|' /mnt/sysroot/etc/default/grub
+  fi
+  for f in /mnt/sysroot/boot/loader/entries/*.conf; do
+    [ -f "\$f" ] && ! grep -q rd.luks.options "\$f" && sed -i 's|^options |options rd.luks.options=tpm2-device=auto |' "\$f"
+  done
+  chroot /mnt/sysroot dracut -f --regenerate-all
+  chroot /mnt/sysroot grub2-mkconfig -o /boot/grub2/grub.cfg >/dev/null 2>&1 || true
+  echo "fde: TPM2 token enrolled on \$LUKS; initramfs rebuilt"
 else
   echo "fde: TPM2 enrollment FAILED" | tee /mnt/sysroot/root/FDE-ENROLL-FAILED
 fi
-rm -f /tmp/fde-pw
 %end
 reboot --eject
 EOF
