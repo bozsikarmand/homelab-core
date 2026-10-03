@@ -341,7 +341,7 @@ resource "null_resource" "wait_for_vm" {
       SSH_BASTION_USER     = var.ssh_bastion_user
       SSH_BASTION_KEY_PATH = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
       # kickstart install takes 10-20 min before SSH comes up
-      SSH_WAIT_ATTEMPTS = var.install_mode == "kickstart" ? "240" : "60"
+      SSH_WAIT_ATTEMPTS = var.install_mode == "kickstart" ? "420" : "60"
     }
   }
 }
