@@ -271,7 +271,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
   # Boot settings — kickstart mode starts stopped
   on_boot    = var.onboot
   started    = var.install_mode == "kickstart" ? false : true
-  boot_order = var.install_mode == "kickstart" ? ["ide0", "virtio0", "net0"] : ["virtio0", "net0"]
+  boot_order = var.install_mode == "kickstart" ? ["virtio0", "ide0", "net0"] : ["virtio0", "net0"]
 
   # Startup behavior
   startup {

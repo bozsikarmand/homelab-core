@@ -2,7 +2,10 @@
 set -euo pipefail
 
 # host-start-install.sh — kickstart mode: attach the installer ISO (ide2) and
-# the OEMDRV ISO (ide3), ensure boot order is cdrom-first, and start the VM.
+# the OEMDRV ISO (ide1). Boot order is DISK-FIRST on purpose: the empty
+# disk has no bootloader so OVMF falls through to the DVD; after the install
+# the disk wins and the reinstall loop is impossible (reboot --eject alone
+# proved unreliable on PVE — observed live as a second anaconda pass).
 # Runs on the Proxmox host via SSH. The bpg provider exposes only one cdrom,
 # so the second media is attached here (the VM is created stopped).
 FDE_VM_ID="${FDE_VM_ID:?FDE_VM_ID is required}"
@@ -35,7 +38,7 @@ OEMDRV="$3"
 # ide2 is the cloud-init drive — installer media goes on ide0/ide1
 qm set "$VM_ID" --ide0 "$BOOT_ISO,media=cdrom" >/dev/null
 qm set "$VM_ID" --ide1 "$OEMDRV,media=cdrom" >/dev/null
-qm set "$VM_ID" --boot order=ide0\;virtio0\;net0 >/dev/null
+qm set "$VM_ID" --boot order=virtio0\;ide0\;net0 >/dev/null
 # The VM must see the installer media AT BOOT: if it is already running
 # (provider started it, or a leftover from an interrupted run — observed
 # live as a black screen booted from the empty disk), stop it first.

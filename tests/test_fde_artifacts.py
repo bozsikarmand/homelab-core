@@ -47,7 +47,7 @@ class TestProxmovVmKickstart(unittest.TestCase):
 
     def test_kickstart_vm_created_stopped_and_cdrom_boot(self):
         self.assertIn('started    = var.install_mode == "kickstart" ? false : true', PVM_MAIN)
-        self.assertIn('boot_order = var.install_mode == "kickstart" ? ["ide0", "virtio0", "net0"]', PVM_MAIN)
+        self.assertIn('boot_order = var.install_mode == "kickstart" ? ["virtio0", "ide0", "net0"]', PVM_MAIN)
 
     def test_no_cloud_image_import_in_kickstart_mode(self):
         self.assertIn('var.install_mode == "cloud-image" ? proxmox_download_file.cloud_image[0].id : null', PVM_MAIN)
@@ -81,7 +81,7 @@ class TestOemdrvBuild(unittest.TestCase):
     def test_install_start_attaches_both_isos(self):
         self.assertIn("--ide0", PVM_START)
         self.assertIn("--ide1", PVM_START)
-        self.assertIn("order=ide0", PVM_START)
+        self.assertIn("order=virtio0", PVM_START)
         self.assertIn("qm start", PVM_START)
 
 
