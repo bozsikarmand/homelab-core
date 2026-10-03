@@ -213,8 +213,12 @@ DRACUT_MOD="$MNT/usr/lib/dracut/modules.d/99fderoot"
 mkdir -p "$DRACUT_MOD"
 cat > "$DRACUT_MOD/module-setup.sh" <<'EOF'
 #!/bin/bash
-# FDE root guard: ensure /sysroot is mounted before the pivot.
+# FDE root guard: ensure /sysroot is mounted before the pivot. The mount
+# stage covers the drop that coincides with dracut-mount starting (the boot
+# never reaches pre-pivot in that case); pre-pivot covers drops during the
+# final isolate.
 install() {
+    inst_hook mount 99 "$moddir/fde-sysroot.sh"
     inst_hook pre-pivot 99 "$moddir/fde-sysroot.sh"
 }
 EOF
