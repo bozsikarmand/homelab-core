@@ -203,6 +203,31 @@ shopt -u nullglob
 # the cmdline — it races the crypttab unit, see below), and the boot lands in
 # dracut emergency with the root device never opened.
 printf 'add_dracutmodules+=" crypt tpm2-tss "\nforce_drivers+=" tpm_crb tpm_tis "\ninstall_items+=" /etc/crypttab "\n' > "$MNT/etc/dracut.conf.d/90-fde.conf"
+
+# Pre-pivot guard: the initrd-cleanup isolate can drop sysroot.mount from the
+# switch-root transaction (observed intermittently with crypttab-based TPM
+# unlock on OL9/systemd 252 — 'sysroot.mount: Deactivated successfully' right
+# before dracut-mount, then 'Can't mount root filesystem'). The pre-pivot
+# hook re-mounts /sysroot at the last moment, making the boot deterministic.
+DRACUT_MOD="$MNT/usr/lib/dracut/modules.d/99fderoot"
+mkdir -p "$DRACUT_MOD"
+cat > "$DRACUT_MOD/module-setup.sh" <<'EOF'
+#!/bin/bash
+# FDE root guard: ensure /sysroot is mounted before the pivot.
+install() {
+    inst_hook pre-pivot 99 "$moddir/fde-sysroot.sh"
+}
+EOF
+cat > "$DRACUT_MOD/fde-sysroot.sh" <<'EOF'
+#!/bin/sh
+# If the initramfs unit graph dropped /sysroot before switch-root, re-mount
+# it — the LUKS data is verified intact at this point (unlock + fsck ran).
+if ! findmnt -n /sysroot >/dev/null 2>&1; then
+    echo "fde-root: /sysroot not mounted before pivot, re-mounting"
+    mount -o ro /dev/mapper/fde-root /sysroot
+fi
+EOF
+chmod 755 "$DRACUT_MOD/module-setup.sh" "$DRACUT_MOD/fde-sysroot.sh"
 mount --bind /dev  "$MNT/dev"
 mount --bind /proc "$MNT/proc"
 mount --bind /sys  "$MNT/sys"
