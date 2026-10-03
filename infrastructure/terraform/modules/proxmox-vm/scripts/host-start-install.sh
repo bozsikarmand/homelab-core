@@ -36,6 +36,16 @@ OEMDRV="$3"
 qm set "$VM_ID" --ide0 "$BOOT_ISO,media=cdrom" >/dev/null
 qm set "$VM_ID" --ide1 "$OEMDRV,media=cdrom" >/dev/null
 qm set "$VM_ID" --boot order=ide0\;virtio0\;net0 >/dev/null
+# The VM must see the installer media AT BOOT: if it is already running
+# (provider started it, or a leftover from an interrupted run — observed
+# live as a black screen booted from the empty disk), stop it first.
+if qm status "$VM_ID" 2>/dev/null | grep -q running; then
+  qm stop "$VM_ID" --timeout 10 >/dev/null 2>&1 || qm stop "$VM_ID" >/dev/null
+  for i in $(seq 1 15); do
+    qm status "$VM_ID" 2>/dev/null | grep -q stopped && break
+    sleep 2
+  done
+fi
 qm start "$VM_ID" >/dev/null
 echo "host-start-install: VM $VM_ID installing from $BOOT_ISO (ks: $OEMDRV)"
 EOS
