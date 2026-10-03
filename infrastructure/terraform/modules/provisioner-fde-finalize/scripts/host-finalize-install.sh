@@ -44,8 +44,8 @@ set -euo pipefail
 VM_ID="$1"
 OEMDRV="$2"
 qm set "$VM_ID" --boot 'order=virtio0;net0' >/dev/null
-qm set "$VM_ID" --delete ide2 >/dev/null 2>&1 || true
-qm set "$VM_ID" --delete ide3 >/dev/null 2>&1 || true
+qm set "$VM_ID" --delete ide0 >/dev/null 2>&1 || true
+qm set "$VM_ID" --delete ide1 >/dev/null 2>&1 || true
 pvesm free "$OEMDRV" >/dev/null 2>&1 || true
 echo "host-finalize-install: VM $VM_ID boots disk-only; installer + OEMDRV ejected, $OEMDRV freed"
 EOS

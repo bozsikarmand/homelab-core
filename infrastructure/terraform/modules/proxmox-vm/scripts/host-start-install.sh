@@ -32,9 +32,10 @@ set -euo pipefail
 VM_ID="$1"
 BOOT_ISO="$2"
 OEMDRV="$3"
-qm set "$VM_ID" --ide2 "$BOOT_ISO,media=cdrom" >/dev/null
-qm set "$VM_ID" --ide3 "$OEMDRV,media=cdrom" >/dev/null
-qm set "$VM_ID" --boot order=ide2\;virtio0\;net0 >/dev/null
+# ide2 is the cloud-init drive — installer media goes on ide0/ide1
+qm set "$VM_ID" --ide0 "$BOOT_ISO,media=cdrom" >/dev/null
+qm set "$VM_ID" --ide1 "$OEMDRV,media=cdrom" >/dev/null
+qm set "$VM_ID" --boot order=ide0\;virtio0\;net0 >/dev/null
 qm start "$VM_ID" >/dev/null
 echo "host-start-install: VM $VM_ID installing from $BOOT_ISO (ks: $OEMDRV)"
 EOS

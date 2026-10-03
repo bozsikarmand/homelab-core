@@ -79,15 +79,15 @@ class TestOemdrvBuild(unittest.TestCase):
         self.assertIn("-V OEMDRV", PVM_BUILD)
 
     def test_install_start_attaches_both_isos(self):
-        self.assertIn("--ide2", PVM_START)
-        self.assertIn("--ide3", PVM_START)
-        self.assertIn("order=ide2", PVM_START)
+        self.assertIn("--ide0", PVM_START)
+        self.assertIn("--ide1", PVM_START)
+        self.assertIn("order=ide0", PVM_START)
         self.assertIn("qm start", PVM_START)
 
 
 class TestFinalize(unittest.TestCase):
     def test_finalize_ejects_oemdrv_and_frees_it(self):
-        self.assertIn("--delete ide3", FINALIZE)
+        self.assertIn("--delete ide1", FINALIZE)
         self.assertIn("pvesm free", FINALIZE)
         self.assertIn("--boot 'order=virtio0;net0'", FINALIZE)
 

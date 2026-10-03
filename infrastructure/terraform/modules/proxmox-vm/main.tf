@@ -56,20 +56,27 @@ resource "proxmox_download_file" "cloud_image" {
   decompression_algorithm = null
 }
 
-# Download the OS boot ISO for kickstart installs (shared across VMs)
-resource "proxmox_download_file" "boot_iso" {
+# Ensure the OS boot ISO exists on the host ISO datastore. Host-side (not the
+# provider's download_file) so curl/sha256 errors are visible and a stalled
+# download cannot block the apply invisibly (observed 2026-10-03).
+resource "null_resource" "ensure_iso" {
   count = var.install_mode == "kickstart" ? 1 : 0
 
-  content_type = "iso"
-  datastore_id = var.cloud_image_datastore
-  node_name    = var.target_node
-  url          = local.boot_iso_url
-  file_name    = local.boot_iso_filename
-  checksum     = local.boot_iso_checksum
+  triggers = {
+    iso_name = local.boot_iso_filename
+  }
 
-  overwrite           = false
-  overwrite_unmanaged = true
-  checksum_algorithm  = local.boot_iso_checksum != null ? "sha256" : null
+  provisioner "local-exec" {
+    command = "${path.module}/scripts/host-ensure-iso.sh"
+    environment = {
+      ISO_NAME         = local.boot_iso_filename
+      ISO_URL          = local.boot_iso_url
+      ISO_SHA256       = local.boot_iso_checksum
+      PROXMOX_HOST     = var.ssh_jump_host != null && var.ssh_jump_host != "" ? var.ssh_jump_host : ""
+      PROXMOX_USER     = var.ssh_bastion_user
+      PROXMOX_KEY_PATH = var.ssh_bastion_key_path != null ? var.ssh_bastion_key_path : var.ssh_private_key_path
+    }
+  }
 }
 
 # Build the per-VM OEMDRV ISO (ks.cfg with the LUKS passphrase) on the Proxmox
@@ -256,7 +263,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
   # Boot settings — kickstart mode starts stopped
   on_boot    = var.onboot
   started    = var.install_mode == "kickstart" ? false : true
-  boot_order = var.install_mode == "kickstart" ? ["ide2", "virtio0", "net0"] : ["virtio0", "net0"]
+  boot_order = var.install_mode == "kickstart" ? ["ide0", "virtio0", "net0"] : ["virtio0", "net0"]
 
   # Startup behavior
   startup {
@@ -293,7 +300,7 @@ resource "proxmox_virtual_environment_vm" "vm" {
 resource "null_resource" "start_install" {
   count = var.install_mode == "kickstart" ? 1 : 0
 
-  depends_on = [null_resource.build_oemdrv, proxmox_virtual_environment_vm.vm]
+  depends_on = [null_resource.build_oemdrv, null_resource.ensure_iso, proxmox_virtual_environment_vm.vm]
 
   triggers = {
     vm_id = proxmox_virtual_environment_vm.vm.id
