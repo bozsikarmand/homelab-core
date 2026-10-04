@@ -311,14 +311,15 @@ DBEOF
   )
 fi
 
+# Security-follow-ups #3: the AppRole is pinned to the platform subtree it
+# actually uses (the app reads/writes orchestrator/platform/* only). The
+# previous policy granted CRUD on the ENTIRE secret/* tree — including
+# orchestrator/infra/*, which is root/break-glass only.
 POLICY_HCL=$(cat << EOF
-path "${KV_PATH}/*" {
+path "${KV_PATH}/data/orchestrator/platform/*" {
   capabilities = ["create", "read", "update", "delete", "list"]
 }
-path "${KV_PATH}/data/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
-}
-path "${KV_PATH}/metadata/*" {
+path "${KV_PATH}/metadata/orchestrator/platform/*" {
   capabilities = ["list", "read", "delete"]
 }
 path "transit/encrypt/*" {
