@@ -50,7 +50,14 @@ if qm status "$VM_ID" 2>/dev/null | grep -q running; then
   done
 fi
 qm start "$VM_ID" >/dev/null
-echo "host-start-install: VM $VM_ID installing from $BOOT_ISO (ks: $OEMDRV)"
+# Anaconda occasionally misses the OEMDRV media at first boot (observed live:
+# the installer sits at the INSTALLATION SUMMARY waiting for manual input).
+# A single early reboot re-rolls the detection BEFORE any disk writes (the ks
+# run partitions early; at ~25s we are still in init/early-userspace), and a
+# second independent draw makes the miss a ~1%-osztályú esemény.
+sleep 25
+qm reboot "$VM_ID" --timeout 5 >/dev/null 2>&1 || qm reset "$VM_ID" >/dev/null 2>&1 || true
+echo "host-start-install: VM $VM_ID installing from $BOOT_ISO (ks: $OEMDRV; one early reboot applied)"
 EOS
 )
 
