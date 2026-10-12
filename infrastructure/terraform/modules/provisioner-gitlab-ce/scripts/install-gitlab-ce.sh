@@ -354,6 +354,12 @@ services:
       start_period: 120s
 EOF
 
+  # Rootful containers only restart after a HOST reboot when podman-restart
+  # is enabled — without it the gitlab-ce container stays Exited(137) after
+  # any reboot (e.g. the FDE finalize proof) and every post-reboot health
+  # check fails.
+  systemctl enable --now podman-restart.service
+
   cd /opt/gitlab-ce
   podman-compose down || true
   podman-compose up -d
