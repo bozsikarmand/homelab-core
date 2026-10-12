@@ -54,7 +54,12 @@ locals {
 
       # k3s kube-proxy needs iptables matches not present in the UEK kernel;
       # boot into the Red Hat Compatible Kernel instead.
-      "grubby --set-default /boot/vmlinuz-$(rpm -q kernel --queryformat '%%{VERSION}-%%{RELEASE}.%%{ARCH}')",
+      # rpm -q kernel lists EVERY installed RHCK kernel (the image ships two:
+      # 570.12 and 687.54) — the raw substitution yields two lines and grubby
+      # silently fails, leaving the VM on UEK and the provisioner wait
+      # ("still on UEK kernel") timing out (observed 2026-10-12). Pick the
+      # newest vmlinuz instead.
+      "grubby --set-default \"$(ls -v /boot/vmlinuz-* | grep -v rescue | tail -1)\"",
       "grub2-mkconfig -o /boot/grub2/grub.cfg",
 
       "touch /var/lib/cloud/instance/boot-finished",
