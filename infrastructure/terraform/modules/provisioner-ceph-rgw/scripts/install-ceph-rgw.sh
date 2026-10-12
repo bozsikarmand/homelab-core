@@ -103,6 +103,16 @@ EOF
 ensure_podman
 ensure_podman_compose
 
+# The ceph-demo container runs privileged, which maps every host device into
+# the spec; crun then asks the systemd cgroup manager to install an eBPF
+# device filter. Current OL9 images ship systemd built WITHOUT BPF_FRAMEWORK
+# and cgroup v2 has no devices controller, so the filter cannot be installed
+# and every container start fails with "systemd failed to install eBPF
+# device filter" (image drift, observed 2026-10-12). Switching rootful podman
+# to the cgroupfs manager makes crun install the filter itself via its own
+# eBPF support. Single-purpose VM, so a global containers.conf is fine.
+printf '[engine]\ncgroup_manager = "cgroupfs"\n' > /etc/containers/containers.conf
+
 # Persist demo secrets (the sanitized secret is the effective S3 credential).
 jq -n \
   --arg user "$RGW_USER" \
