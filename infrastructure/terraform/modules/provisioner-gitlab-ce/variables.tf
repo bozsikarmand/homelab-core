@@ -181,3 +181,9 @@ variable "restic_aws_secret_access_key" {
   sensitive   = true
   default     = ""
 }
+
+variable "registry_certs_dir" {
+  description = "Bootstrap-side directory holding registry.crt and registry.key (issued by deploy-from-bootstrap via step-ca BEFORE the install); empty = skip the cert upload"
+  type        = string
+  default     = ""
+}

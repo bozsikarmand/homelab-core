@@ -77,9 +77,47 @@ EOF
   }
 }
 
+# Registry TLS material (issued by deploy-from-bootstrap BEFORE this apply:
+# the install provisions nginx with these paths, so the certs must be on the
+# VM before gitlab starts — generated bootstrap-side, signed by step-ca)
+resource "null_resource" "upload_registry_certs" {
+  count      = var.registry_certs_dir != "" ? 1 : 0
+  depends_on = [null_resource.upload_scripts]
+
+  connection {
+    type                = "ssh"
+    host                = var.ssh_host
+    user                = var.ssh_user
+    private_key         = file(var.ssh_private_key_path)
+    port                = var.ssh_port
+    bastion_host        = var.bastion_host
+    bastion_user        = var.bastion_user
+    bastion_private_key = var.bastion_host != null ? file(coalesce(var.bastion_private_key_path, var.ssh_private_key_path)) : null
+    timeout             = "10m"
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "sudo mkdir -p /opt/gitlab-ce/config/registry-certs",
+      "sudo chown -R $(whoami):$(whoami) /opt/gitlab-ce/config",
+    ]
+  }
+
+  provisioner "file" {
+    source      = "${var.registry_certs_dir}/"
+    destination = "/opt/gitlab-ce/config/registry-certs"
+  }
+
+  provisioner "remote-exec" {
+    inline = [
+      "chmod 600 /opt/gitlab-ce/config/registry-certs/*",
+    ]
+  }
+}
+
 # Install GitLab CE
 resource "null_resource" "install_gitlab_ce" {
-  depends_on = [null_resource.upload_scripts]
+  depends_on = [null_resource.upload_scripts, null_resource.upload_registry_certs]
 
   connection {
     type                = "ssh"
