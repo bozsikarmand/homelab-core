@@ -303,6 +303,11 @@ resource "proxmox_virtual_environment_vm" "vm" {
       # only — a plan-time value would fight that lifecycle (observed:
       # 'invalid bootorder: device ide0 does not exist' on re-apply)
       boot_order,
+      # 'started' is owned by the same lifecycle: the module creates kickstart
+      # VMs STOPPED and the host scripts start them; a later apply must never
+      # stop a running VM (observed live: the resume run's openbao apply
+      # changed started=false -> STOPPED VM 101 mid-deploy)
+      started,
     ]
   }
 }
