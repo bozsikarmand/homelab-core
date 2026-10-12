@@ -362,11 +362,31 @@ EOF
   loginctl enable-linger ${USER}
 }
 
+# Self-heal: on a fresh boot the embedded PostgreSQL data dir can be left
+# root-owned (the gitlab-ce image's gitlab-psql user is uid 996, which the
+# host maps to an unrelated user). Postgres then dies with
+# "could not open file PG_VERSION: Permission denied" and the chef run
+# crash-loops at registry::database_migrations. Detect the wrong owner and
+# repair in place (chef re-runs inside the container on restart).
+fix_postgres_perms() {
+  local pgdir=/opt/gitlab-ce/data/postgresql/data
+  local pg_version_owner
+  pg_version_owner=$(stat -c %u "${pgdir}/PG_VERSION" 2>/dev/null) || return 0
+  local psql_uid
+  psql_uid=$(podman exec gitlab-ce id -u gitlab-psql 2>/dev/null || echo 996)
+  if [[ "${pg_version_owner}" != "${psql_uid}" ]]; then
+    echo "Fixing PostgreSQL data dir ownership (uid ${pg_version_owner} -> ${psql_uid})..."
+    chown -R "${psql_uid}:${psql_uid}" /opt/gitlab-ce/data/postgresql
+    podman restart gitlab-ce
+  fi
+}
+
 wait_for_gitlab() {
   echo "Waiting for GitLab CE to become ready..."
-  local max_attempts=60
+  local max_attempts=90
   local attempt=1
   while [[ $attempt -le $max_attempts ]]; do
+    fix_postgres_perms
     if curl -fsS "http://localhost:${WEB_PORT}/users/sign_in" >/dev/null 2>&1; then
       echo "GitLab CE is ready"
       return 0
