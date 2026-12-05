@@ -1,0 +1,43 @@
+# Public CI for the GitHub mirror. The GitLab pipeline (.gitlab-ci.yml) runs
+# on self-hosted runners and stays the primary one; this workflow needs no
+# secrets and never touches real infrastructure.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-validate-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: '1.13.11'
+          tofu_wrapper: false
+      - name: Tool versions
+        run: |
+          tofu version
+          python3 --version
+          node --version
+          jq --version
+          shellcheck --version | head -2
+      - name: make lint
+        run: make lint
+      - name: make validate
+        run: make validate
+      - name: make test
+        run: make test
