@@ -16,10 +16,17 @@ while IFS= read -r dir; do
   MODULES+=("$(basename "$dir")")
 done < <(find "${MODULES_DIR}" -mindepth 1 -maxdepth 1 -type d | sort)
 
+# OpenTofu binary; override with TOFU=/path/to/tofu.
+TOFU="${TOFU:-tofu}"
+if ! command -v "${TOFU}" >/dev/null 2>&1; then
+  echo "ERROR: '${TOFU}' not found. Install OpenTofu (https://opentofu.org/docs/intro/install/)."
+  exit 1
+fi
+
 FAILURES=0
 
 echo "==> Running tofu fmt -check"
-if ! tofu fmt -check -recursive "${MODULES_DIR}"; then
+if ! "${TOFU}" fmt -check -recursive "${MODULES_DIR}"; then
   echo "ERROR: terraform formatting check failed. Run 'tofu fmt -recursive ${MODULES_DIR}' to fix."
   FAILURES=$((FAILURES + 1))
 else
@@ -37,8 +44,10 @@ for module in "${MODULES[@]}"; do
   echo "    validating ${module}"
   if ! (
     cd "${module_path}"
-    tofu init -backend=false >/dev/null 2>&1
-    tofu validate
+    # -lockfile=readonly: verify providers against the committed lock files
+    # without rewriting them (newer tofu releases add extra hashes).
+    "${TOFU}" init -backend=false -input=false -lockfile=readonly >/dev/null 2>&1
+    "${TOFU}" validate -no-color
   ); then
     echo "ERROR: validation failed for ${module}"
     FAILURES=$((FAILURES + 1))
