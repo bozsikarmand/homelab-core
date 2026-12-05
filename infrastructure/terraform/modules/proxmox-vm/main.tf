@@ -93,11 +93,11 @@ resource "null_resource" "build_oemdrv" {
   count = var.install_mode == "kickstart" ? 1 : 0
 
   triggers = {
-    vm_name     = var.vm_name
-    ip_address  = var.ip_address
-    gateway     = var.gateway != null ? var.gateway : ""
-    iso_name    = var.oemdrv_iso_name
-    passphrase  = sha256(var.fde_recovery_passphrase != null ? var.fde_recovery_passphrase : "unset")
+    vm_name    = var.vm_name
+    ip_address = var.ip_address
+    gateway    = var.gateway != null ? var.gateway : ""
+    iso_name   = var.oemdrv_iso_name
+    passphrase = sha256(var.fde_recovery_passphrase != null ? var.fde_recovery_passphrase : "unset")
   }
 
   provisioner "local-exec" {
@@ -327,9 +327,9 @@ resource "null_resource" "start_install" {
   provisioner "local-exec" {
     command = "${path.module}/scripts/host-start-install.sh"
     environment = {
-      FDE_VM_ID     = tostring(proxmox_virtual_environment_vm.vm.vm_id)
-      BOOT_ISO_PATH = "${var.cloud_image_datastore}:iso/${local.boot_iso_filename}"
-      OEMDRV_PATH   = "${var.cloud_image_datastore}:iso/${var.oemdrv_iso_name}"
+      FDE_VM_ID        = tostring(proxmox_virtual_environment_vm.vm.vm_id)
+      BOOT_ISO_PATH    = "${var.cloud_image_datastore}:iso/${local.boot_iso_filename}"
+      OEMDRV_PATH      = "${var.cloud_image_datastore}:iso/${var.oemdrv_iso_name}"
       PROXMOX_HOST     = local.media_proxmox_host
       PROXMOX_USER     = var.ssh_bastion_user
       PROXMOX_KEY_PATH = local.media_proxmox_key
