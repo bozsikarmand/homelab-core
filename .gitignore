@@ -30,3 +30,6 @@ Thumbs.db
 __pycache__/
 *.pyc
 infrastructure/terraform/modules/**/.terraform.lock.hcl
+
+# Internal security reports (kept local)
+audit/
