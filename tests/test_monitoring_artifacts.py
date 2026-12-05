@@ -112,7 +112,7 @@ class TestComposeArtifact(unittest.TestCase):
     def test_grafana_hardening(self):
         self.assertIn("GF_SECURITY_ADMIN_PASSWORD: grafana-pw", self.compose)
         self.assertIn('GF_USERS_ALLOW_SIGN_UP: "false"', self.compose)
-        self.assertIn('GF_SERVER_ROOT_URL: "https://monitoring.example.com"', self.compose)
+        self.assertIn('GF_SERVER_ROOT_URL: "https://grafana.example.com"', self.compose)
 
     def test_volumes_use_selinux_private_label(self):
         self.assertIn("/opt/monitoring/loki/loki.yml:/etc/loki/loki.yml:ro,Z", self.compose)

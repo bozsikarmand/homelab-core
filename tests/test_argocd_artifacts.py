@@ -50,13 +50,25 @@ class TestPinnedVersions(unittest.TestCase):
     def test_k3s_version_pinned_and_traefik_disabled(self):
         content = INSTALLER.read_text()
         self.assertIn('K3S_VERSION="v1.36.3+k3s1"', content)
-        self.assertIn('INSTALL_K3S_VERSION="${K3S_VERSION}"', content)
         self.assertIn("server --disable traefik --disable-network-policy", content)
 
-    def test_installer_exit_code_does_not_abort_provisioning(self):
-        # the k3s installer exits non-zero on a first-start hiccup even while
-        # Restart=always recovers; the kubectl readiness loop is the gate
-        self.assertIn("K3S_KUBECONFIG_MODE=644 sh - || true", INSTALLER.read_text())
+    def test_k3s_binary_is_checksum_verified_not_piped_to_shell(self):
+        # F-P4-002: the release binary is verified against the published
+        # sha256 list; the old `curl get.k3s.io | sh` installer is gone
+        content = INSTALLER.read_text()
+        self.assertIn("releases/download/${K3S_VERSION}/k3s", content)
+        self.assertIn("releases/download/${K3S_VERSION}/sha256sum-amd64.txt", content)
+        self.assertIn("sha256sum -c -", content)
+        code = [l for l in content.splitlines() if not l.lstrip().startswith("#")]
+        self.assertFalse(any("get.k3s.io" in l for l in code))
+
+    def test_k3s_readiness_loop_is_the_gate(self):
+        # the unit restarts on a first-start hiccup (Restart=always); the
+        # kubectl readiness loop decides whether provisioning continues
+        content = INSTALLER.read_text()
+        self.assertIn("Restart=always", content)
+        self.assertIn("kubectl get nodes", content)
+        self.assertIn("ERROR: k3s did not become ready", content)
 
     def test_argocd_version_pinned_with_server_side_apply(self):
         content = INSTALLER.read_text()

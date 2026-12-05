@@ -61,10 +61,12 @@ class TestServicePolicyComposition(unittest.TestCase):
 
     def test_kv_paths_are_scoped_to_the_service_mount(self):
         policy = self.render_policy(with_database=False)
-        self.assertIn('path "kv/homelab/*"', policy)
-        self.assertIn('path "kv/homelab/data/*"', policy)
-        self.assertIn('path "kv/homelab/metadata/*"', policy)
-        # no stray default mount
+        # pinned to the platform subtree the orchestrator uses (23598ca)
+        self.assertIn('path "kv/homelab/data/orchestrator/platform/*"', policy)
+        self.assertIn('path "kv/homelab/metadata/orchestrator/platform/*"', policy)
+        # no mount-wide grant and no stray default mount
+        self.assertNotIn('path "kv/homelab/*"', policy)
+        self.assertNotIn('path "kv/homelab/data/*"', policy)
         self.assertNotIn('path "secret/*"', policy)
 
     def test_transit_capabilities_are_minimal(self):
@@ -77,10 +79,9 @@ class TestServicePolicyComposition(unittest.TestCase):
 
     def test_metadata_is_list_read_delete_only(self):
         policy = self.render_policy(with_database=False)
-        self.assertIn(
-            'path "kv/homelab/metadata/*"', policy
-        )
-        metadata_block = policy.split('path "kv/homelab/metadata/*"', 1)[1]
+        marker = 'path "kv/homelab/metadata/orchestrator/platform/*"'
+        self.assertIn(marker, policy)
+        metadata_block = policy.split(marker, 1)[1].split("}", 1)[0]
         self.assertIn('capabilities = ["list", "read", "delete"]', metadata_block)
 
     def test_database_section_attached_only_when_enabled(self):
